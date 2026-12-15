@@ -3,6 +3,7 @@ extends Node3D
 const Rules = preload("res://scripts/consts.gd")
 const Art = preload("res://scripts/mage_art.gd")
 const Radial = preload("res://scripts/radial_layout.gd")
+const MageHall = preload("res://scripts/mage_hall.gd")
 const GATE_HALF_WIDTH := 3.1
 const GATE_HEIGHT := 4.3
 const GATE_DIRECTIONS := [Vector3.FORWARD, Vector3.RIGHT, Vector3.BACK, Vector3.LEFT]
@@ -18,6 +19,7 @@ const PAD_POSITIONS := [
 ]
 const PAD_STONE := Color("5e4d89")
 const SHOP_PORTAL := Vector3(0.0, 0.0, 12.3)
+const HALL_PORTAL := Vector3(-6.8, 0.0, 12.3)
 const PORTAL_RADIUS := 1.45
 
 var locked_gates: Dictionary = {}
@@ -26,6 +28,7 @@ var pad_states: Array[Label3D] = []
 var pad_rims: Array[MeshInstance3D] = []
 var pad_gems: Array[MeshInstance3D] = []
 var material_cache: Dictionary = {}
+var mage_hall: MageHall
 
 func build_grounds(open_arenas: int) -> void:
 	_light_scene(Color("aaa4ee"), Color("ffe8cf"))
@@ -34,6 +37,10 @@ func build_grounds(open_arenas: int) -> void:
 	for index in Rules.ARENAS.size():
 		_build_arena(index, index >= open_arenas)
 	_build_layout_lab()
+	mage_hall = MageHall.new()
+	add_child(mage_hall)
+	_add_portal(HALL_PORTAL, "MAGE HALL")
+	_add_portal(MageHall.EXIT, "SPELL SHOP & ARENAS")
 
 static func arena_center(index: int) -> Vector3:
 	var entry: Vector3 = ARENA_ENTRIES[index]
@@ -76,6 +83,10 @@ func portal_destination(at: Vector3) -> Vector3:
 	if at.y > 1.0:
 		return Vector3.INF
 	var flat := Vector3(at.x, 0.0, at.z)
+	if flat.distance_squared_to(HALL_PORTAL) <= PORTAL_RADIUS * PORTAL_RADIUS:
+		return MageHall.SPAWN
+	if flat.distance_squared_to(MageHall.EXIT) <= PORTAL_RADIUS * PORTAL_RADIUS:
+		return HALL_PORTAL + Vector3(0, 0.04, -3.3)
 	if flat.distance_squared_to(SHOP_PORTAL) <= PORTAL_RADIUS * PORTAL_RADIUS:
 		return Radial.CENTER + Vector3(0.0, 0.04, 5.0)
 	if flat.distance_squared_to(Radial.CENTER) <= PORTAL_RADIUS * PORTAL_RADIUS:

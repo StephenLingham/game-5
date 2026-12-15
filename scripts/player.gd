@@ -1,6 +1,6 @@
 extends CharacterBody3D
 
-const MageArt = preload("res://scripts/mage_art.gd")
+const MageAvatar = preload("res://scripts/mage_avatar.gd")
 
 signal fire_requested(origin: Vector3, direction: Vector3)
 signal hop_changed(chain: int, speed_multiplier: float)
@@ -47,11 +47,7 @@ var star_overlay: ColorRect
 var star_label: Label
 var third_person := false
 var in_armory := false
-var avatar: Node3D
-var focus_gem: MeshInstance3D
-var mage_cloth: Array[MeshInstance3D] = []
-var step_phase := 0.0
-var aim_pose_time := 0.0
+var avatar: MageAvatar
 
 func _ready() -> void:
 	collision_layer = 2
@@ -119,102 +115,16 @@ func _build_third_person_rig() -> void:
 	camera.position.z = arm.spring_length
 	arm.add_child(camera)
 
-	avatar = Node3D.new()
+	avatar = MageAvatar.new()
+	avatar.mage_color = GameConsts.WEAPONS[0].color
 	add_child(avatar)
-	var robe := CylinderMesh.new()
-	robe.top_radius = 0.28
-	robe.bottom_radius = 0.45
-	robe.height = 1.04
-	robe.radial_segments = 8
-	mage_cloth.append(_avatar_mesh(robe, Vector3(0, 0.62, 0), Color("5672be")))
-	MageArt.column(avatar, Vector3(0, 0.23, 0), 0.445, 0.426, 0.09, Color("ffd997"), 12)
-	MageArt.column(avatar, Vector3(0, 0.83, 0), 0.342, 0.326, 0.10, Color("be84c6"), 12)
-	var collar := CylinderMesh.new()
-	collar.top_radius = 0.22
-	collar.bottom_radius = 0.35
-	collar.height = 0.23
-	collar.radial_segments = 8
-	_avatar_mesh(collar, Vector3(0, 1.07, 0), Color("ffe096"))
-	var face := SphereMesh.new()
-	face.radius = 0.22
-	face.height = 0.45
-	face.radial_segments = 12
-	face.rings = 6
-	_avatar_mesh(face, Vector3(0, 1.31, 0), Color("f2b794"))
-	for side in [-1, 1]:
-		MageArt.ball(avatar, Vector3(0.077 * side, 1.34, -0.197), Vector3(0.052, 0.070, 0.055), Color("3d3258"))
-		MageArt.ball(avatar, Vector3(0.133 * side, 1.29, -0.169), Vector3(0.079, 0.046, 0.062), Color("e78b91"))
-	var brim := CylinderMesh.new()
-	brim.top_radius = 0.44
-	brim.bottom_radius = 0.47
-	brim.height = 0.10
-	brim.radial_segments = 10
-	mage_cloth.append(_avatar_mesh(brim, Vector3(0, 1.48, 0), Color("8260b3")))
-	var hat := CylinderMesh.new()
-	hat.bottom_radius = 0.28
-	hat.top_radius = 0.045
-	hat.height = 0.54
-	hat.radial_segments = 8
-	var hat_top := _avatar_mesh(hat, Vector3(0.055, 1.77, 0.02), Color("7959b0"))
-	hat_top.rotation.z = -0.20
-	mage_cloth.append(hat_top)
-	MageArt.column(avatar, Vector3(0.016, 1.56, 0.02), 0.284, 0.257, 0.081, Color("f4b885")).rotation.z = -0.20
-	MageArt.gem(avatar, Vector3(0.13, 1.71, 0.24), Vector3(0.085, 0.14, 0.043), Color("fff2ba"), true)
-	var cape := BoxMesh.new()
-	cape.size = Vector3(0.58, 0.85, 0.065)
-	var cape_cloth := _avatar_mesh(cape, Vector3(0, 0.65, 0.34), Color("b672ab"))
-	cape_cloth.rotation.x = 0.15
-	mage_cloth.append(cape_cloth)
-	MageArt.gem(avatar, Vector3(0, 0.73, 0.393), Vector3(0.21, 0.32, 0.034), Color("ffe5a1"), true)
-	var boots := BoxMesh.new()
-	boots.size = Vector3(0.23, 0.22, 0.34)
-	for x in [-0.19, 0.19]:
-		_avatar_mesh(boots, Vector3(x, 0.13, -0.06), Color("262036"))
-	var staff := CylinderMesh.new()
-	staff.top_radius = 0.055
-	staff.bottom_radius = 0.07
-	staff.height = 1.24
-	staff.radial_segments = 6
-	_avatar_mesh(staff, Vector3(0.54, 0.76, -0.36), Color("a97746")).rotation.x = -0.20
-	var gem := SphereMesh.new()
-	gem.radius = 0.14
-	gem.height = 0.40
-	gem.radial_segments = 5
-	gem.rings = 1
-	focus_gem = _avatar_mesh(gem, Vector3(0.54, 1.46, -0.49), GameConsts.WEAPONS[0].color)
-	set_weapon_color(GameConsts.WEAPONS[0].color)
-	muzzle = Marker3D.new()
-	muzzle.position = Vector3(0, 1.17, 0)
-	add_child(muzzle)
-
-func _avatar_mesh(mesh: Mesh, at: Vector3, color: Color) -> MeshInstance3D:
-	var part := MeshInstance3D.new()
-	part.mesh = mesh
-	part.material_override = _material(color)
-	part.position = at
-	avatar.add_child(part)
-	return part
+	muzzle = avatar.muzzle
 
 func set_weapon_color(color: Color) -> void:
-	focus_gem.material_override = _material(color, 1.4)
+	avatar.set_focus_color(color)
 
 func set_mage_color(color: Color) -> void:
-	for index in mage_cloth.size():
-		mage_cloth[index].material_override = MageArt.material(color.lerp(Color("30234b"), 0.55 if index < 3 else 0.34))
-	set_weapon_color(color)
-
-func aim_avatar(direction: Vector3) -> void:
-	avatar.global_rotation.y = atan2(-direction.x, -direction.z)
-	aim_pose_time = 0.3
-
-func _animate_avatar(delta: float, wish_dir: Vector3) -> void:
-	aim_pose_time = maxf(0.0, aim_pose_time - delta)
-	if wish_dir.length_squared() > 0.01 and aim_pose_time <= 0.0:
-		var facing := atan2(-wish_dir.x, -wish_dir.z)
-		avatar.global_rotation.y = lerp_angle(avatar.global_rotation.y, facing, minf(1.0, delta * 14.0))
-	var moving := Vector2(velocity.x, velocity.z).length() > 0.8 and is_on_floor()
-	step_phase += delta * 15.0
-	avatar.position.y = move_toward(avatar.position.y, sin(step_phase) * 0.055 if moving else 0.0, delta)
+	avatar.set_color(color)
 
 func _material(color: Color, emission := 0.0) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
@@ -246,8 +156,6 @@ func _physics_process(delta: float) -> void:
 	if third_person:
 		var turn := float(Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_LEFT))
 		rotate_y(-turn * 2.3 * delta)
-		if aim_pose_time > 0.0:
-			avatar.rotate_y(turn * 2.3 * delta)
 	hurt_cooldown = maxf(0.0, hurt_cooldown - delta)
 	fire_cooldown = maxf(0.0, fire_cooldown - delta)
 	dash_cooldown = maxf(0.0, dash_cooldown - delta)
@@ -338,7 +246,7 @@ func _physics_process(delta: float) -> void:
 		_reset_chain()
 
 	if third_person:
-		_animate_avatar(delta, wish_dir)
+		avatar.move_pose(delta, Vector3(velocity.x, 0.0, velocity.z), is_on_floor())
 	elif Input.is_action_pressed("fire") and fire_cooldown <= 0.0 and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		fire_cooldown = attack_interval
 		fire_requested.emit(muzzle.global_position, -camera.global_transform.basis.z)

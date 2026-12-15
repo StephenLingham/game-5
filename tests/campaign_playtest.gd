@@ -51,8 +51,9 @@ func _run() -> void:
 	game.progress_path = "user://spellgarden_playtest_%d_%d_%d.cfg" % [stage, random_seed, Time.get_ticks_usec()]
 	var progress := ConfigFile.new()
 	progress.set_value("arenas", "open", stage + 1)
-	progress.set_value("mages", "team", team_ids)
-	progress.set_value("mages", "dark_unlocked", "dark" in team_ids)
+	progress.set_value("mages", "starter", "fire" if team_ids.is_empty() else team_ids[0])
+	for mage in Rules.MAGES:
+		progress.set_value("mage_prices", mage.id, 0 if mage.id in team_ids else mage.cost)
 	progress.save(game.progress_path)
 	root.add_child(game)
 	current_scene = game
@@ -132,14 +133,13 @@ func _cast_ultimate() -> void:
 		event.pressed = true
 		game._input(event)
 		print("  %.2fs | %s" % [game.elapsed, Rules.MAGES[index].ultimate])
-		break
 
 func _choose_upgrade() -> void:
 	var index := 0
 	var best := -INF
 	for option in game.pending_offers.size():
 		var offer := game.pending_offers[option]
-		if offer.has("weapon"):
+		if offer.has("mage") or offer.has("weapon"):
 			game.hud.choose_option(option)
 			return
 		var priority := float(pick_order.size() - pick_order.find(offer.stat))
@@ -159,6 +159,7 @@ func _drive() -> void:
 	var loot := Vector2.ZERO
 	var nearest_pickup := INF
 	var nearest_enemy := INF
+	var closest_enemy_offset := Vector2.ZERO
 	var forces := Vector2.ZERO
 	var enemies := get_nodes_in_group("enemies")
 	for pickup in get_nodes_in_group("pickups"):
@@ -171,7 +172,9 @@ func _drive() -> void:
 			continue
 		var delta := world_origin - Vector2(enemy.position.x, enemy.position.z)
 		var distance := delta.length()
-		nearest_enemy = minf(nearest_enemy, distance)
+		if distance < nearest_enemy:
+			nearest_enemy = distance
+			closest_enemy_offset = delta
 		forces += delta.normalized() * maxf(0.0, (10.0 - distance) / 10.0)
 	if mode == "collector":
 		_set_input(loot.normalized() if nearest_pickup < INF else -origin.normalized() * 0.45)
@@ -191,6 +194,10 @@ func _drive() -> void:
 		wish *= 0.2
 	if mode == "cautious" and nearest_enemy < 8.0:
 		wish = _escape_direction(origin, wish, enemies)
+	var close_range: bool = game.spellbook.spells.size() == 1 and game.spellbook.spells[0].data.id in ["spinning_orbs", "arcane_field"]
+	if close_range and nearest_enemy > 2.6 and nearest_enemy < INF and nearest_pickup >= 5.5 ** 2:
+		var away := closest_enemy_offset.normalized()
+		wish = away * clampf((4.0 - nearest_enemy) * 0.42, -1.0, 1.0) + away.orthogonal() * 0.52 + walls
 	var need_slam_dash := false
 	if game.slam_warning != null:
 		var mark := game.slam_warning.position

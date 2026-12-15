@@ -9,8 +9,6 @@ const SECONDARY := Color("ddd3ef")
 const GOLD := Color("ffe29a")
 const BORDER := Color("746393")
 
-signal team_requested
-
 var area_title: Label
 var arena_timer: Label
 var location_panel: PanelContainer
@@ -22,9 +20,9 @@ var level_text: Label
 var health_text: Label
 var weapon_panel: PanelContainer
 var weapon_slots: Array[Label] = []
-var team_button: Button
 var ultimate_panel: PanelContainer
 var ultimate_rows: Array[Label] = []
+var cast_all: Label
 var status_panel: PanelContainer
 var status: Label
 var notice: Label
@@ -45,14 +43,12 @@ func _ready() -> void:
 	area_title = _label(header_content, "", 26, PAPER)
 	arena_timer = _label(header_content, "", 24, PAPER)
 	arena_timer.hide()
-	var team_panel := _corner_panel(Control.PRESET_TOP_LEFT, Vector2(22, 82), Vector2.ZERO)
-	team_panel.add_theme_stylebox_override("panel", _style(INK, BORDER, 3, 3))
-	team_button = _shop_button(team_panel, "Mage Team  [Tab]", team_requested.emit)
-	team_button.focus_mode = Control.FOCUS_NONE
 	ultimate_panel = _corner_panel(Control.PRESET_TOP_LEFT, Vector2(22, 81), Vector2(228, 0))
 	var abilities := _column(ultimate_panel)
 	for index in Rules.MAX_TEAM_SIZE:
 		ultimate_rows.append(_label(abilities, "", 15, PAPER))
+	cast_all = _label(abilities, "[Q]  Cast all ready", 14, GOLD)
+	cast_all.hide()
 	ultimate_panel.hide()
 	var bank := _corner_panel(Control.PRESET_TOP_RIGHT, Vector2(-304, 20), Vector2(282, 48))
 	var balances := GridContainer.new()
@@ -137,13 +133,10 @@ func set_location(title: String, in_arena: bool, color: Color) -> void:
 	location_panel.reset_size()
 	vitals.visible = in_arena
 	weapon_panel.visible = in_arena
-	team_button.get_parent().visible = not in_arena
 	ultimate_panel.visible = in_arena
 
-func set_team_size(count: int) -> void:
-	team_button.text = "Mage Team %d/%d   [Tab]" % [count, Rules.MAX_TEAM_SIZE]
-
 func set_ultimates(team: Array[int], ultimates: Ultimates) -> void:
+	cast_all.visible = team.size() > 1
 	for slot in ultimate_rows.size():
 		var label := ultimate_rows[slot]
 		label.visible = slot < team.size()
@@ -234,14 +227,14 @@ func show_stats(spellbook: Spellbook, player_level: int, hp: float) -> void:
 	content.add_child(scroll)
 	var details := _column(scroll)
 	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if spellbook.extra_bounces > 0:
+		_label(details, "Dark aura   +%d bounces per spell" % spellbook.extra_bounces, 14, Color.WHITE if upgrade_menu else SECONDARY)
 	for spell in spells:
 		_label(details, "%s  ·  Lv %d" % [spell.data.name, spell.level], 16, Color.WHITE if upgrade_menu else spell.data.color)
 		var grid := GridContainer.new()
 		grid.columns = 2
 		details.add_child(grid)
 		var stats := spellbook.combat_stats(spell)
-		if spell.data.id == "spinning_orbs" and spellbook.extra_bounces > 0:
-			stats.bounces = spellbook.extra_bounces
 		for stat in stats:
 			var key := _label(grid, Rules.SPELL_STAT_NAMES[stat], 14, Color.WHITE if upgrade_menu else SECONDARY)
 			key.size_flags_horizontal = Control.SIZE_EXPAND_FILL

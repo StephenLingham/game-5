@@ -10,18 +10,22 @@ const Pickup = preload("res://scripts/pickup.gd")
 const Spellbook = preload("res://scripts/spellbook.gd")
 const Art = preload("res://scripts/mage_art.gd")
 const Ultimates = preload("res://scripts/mage_ultimates.gd")
+const MageHall = preload("res://scripts/mage_hall.gd")
+const MageParty = preload("res://scripts/mage_party.gd")
 const ARMORY := -1
 const GROUNDS := -2
 const LAYOUT_LAB := -3
+const MAGE_HALL := -4
 
-enum Menu { CLOSED, LEVEL_UP, PAUSE, RESULTS, RESET, CLEARING, EXITED, TEAM }
+enum Menu { CLOSED, LEVEL_UP, PAUSE, RESULTS, RESET, CLEARING, EXITED }
 
 var progress_path := "user://armory_progress.cfg"
 var balances: Array[int] = [0, 0, 0, 0]
 var costs_remaining: Array[int] = []
 var open_arenas := 1
+var mage_costs: Array[int] = []
+var starter_mage := 0
 var team: Array[int] = [0]
-var dark_unlocked := false
 
 var world: Region
 var player: Player
@@ -29,8 +33,9 @@ var hud: HUD
 var visit: Node3D
 var spellbook: Spellbook
 var ultimates: Ultimates
-var requested_ultimate := -1
-var arena := ARMORY
+var party: MageParty
+var requested_ultimates: Array[int] = []
+var arena := MAGE_HALL
 var arena_room := -1
 var menu := Menu.CLOSED
 var restore_look := false
@@ -58,6 +63,7 @@ var shop_can_reroll := false
 var rarity_rng := RandomNumberGenerator.new()
 
 var active_pad := -1
+var active_mage_pad := -1
 var spend_clock := 0.0
 var purse_label: Label3D
 var purse_tween: Tween
@@ -70,7 +76,6 @@ func _ready() -> void:
 	_load_progress()
 	hud = HUD.new()
 	add_child(hud)
-	hud.team_requested.connect(_show_team)
 	_build_world()
 
 func _build_world() -> void:
@@ -82,7 +87,7 @@ func _build_world() -> void:
 	player.name = "Player"
 	player.third_person = true
 	player.in_armory = true
-	player.position = Vector3(0, 0.04, 8.15)
+	player.position = MageHall.SPAWN
 	world.add_child(player)
 	player.hurt.connect(_on_hurt)
 	purse_label = world.word("", Color.WHITE, 0.012)
@@ -92,7 +97,9 @@ func _build_world() -> void:
 	player.add_child(purse_label)
 	for index in Region.PAD_POSITIONS.size():
 		_refresh_pad(index)
-	player.set_mage_color(Rules.MAGES[team[0]].color)
+	for index in Rules.MAGES.size():
+		_refresh_mage(index)
+	player.set_mage_color(Rules.MAGES[starter_mage].color)
 	hud.set_balances(balances)
 	_show_location()
 
@@ -103,13 +110,17 @@ func _physics_process(delta: float) -> void:
 	if destination != Vector3.INF:
 		player.position = destination
 		player.velocity = Vector3.ZERO
+		if MageHall.contains(destination) or arena == MAGE_HALL:
+			player.rotation.y = 0.0
 		player.reset_physics_interpolation()
 	var next_room := world.arena_at(player.position)
 	if next_room >= open_arenas and not world.is_lab_room(next_room):
 		next_room = -1
 	var next := world.room_stage(next_room)
 	if next_room < 0:
-		if world.in_layout_lab(player.position):
+		if MageHall.contains(player.position):
+			next = MAGE_HALL
+		elif world.in_layout_lab(player.position):
 			next = LAYOUT_LAB
 		else:
 			next = ARMORY if player.position.z >= -Rules.ARMORY_HALF else GROUNDS
@@ -121,6 +132,9 @@ func _physics_process(delta: float) -> void:
 			var previous := active_pad
 			active_pad = -1
 			_refresh_pad(previous)
+			purse_label.hide()
+		if active_mage_pad >= 0:
+			active_mage_pad = -1
 			purse_label.hide()
 		arena = next
 		arena_room = next_room
@@ -135,6 +149,8 @@ func _physics_process(delta: float) -> void:
 			hud.flash("Left the arena. Collected crystals are saved.")
 	if arena == ARMORY:
 		_update_armory(delta)
+	elif arena == MAGE_HALL:
+		_update_mage_hall(delta)
 	elif visit != null:
 		_update_arena(delta)
 
@@ -142,25 +158,28 @@ func _input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var key: Key = event.physical_keycode if event.physical_keycode != 0 else event.keycode
-	if key == KEY_TAB and (menu == Menu.TEAM or (menu == Menu.CLOSED and visit == null)):
-		if menu == Menu.TEAM:
-			_close_menu()
-		else:
-			_show_team()
+	if key == KEY_F and menu == Menu.CLOSED and arena == MAGE_HALL:
+		_choose_starter(world.mage_hall.station_at(player.position))
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_cancel") or key == KEY_P:
 		match menu:
 			Menu.CLOSED: _show_pause()
-			Menu.PAUSE, Menu.TEAM: _close_menu()
+			Menu.PAUSE: _close_menu()
 			Menu.RESULTS: _continue_after_results()
 			Menu.RESET: _show_pause()
 		get_viewport().set_input_as_handled()
-	elif menu in [Menu.LEVEL_UP, Menu.PAUSE, Menu.RESULTS, Menu.EXITED, Menu.TEAM] and key >= KEY_1 and key <= KEY_9:
+	elif menu in [Menu.LEVEL_UP, Menu.PAUSE, Menu.RESULTS, Menu.EXITED] and key >= KEY_1 and key <= KEY_9:
 		hud.choose_option(key - KEY_1)
 		get_viewport().set_input_as_handled()
-	elif menu == Menu.CLOSED and visit != null and key >= KEY_1 and key < KEY_1 + Rules.MAGES.size():
-		requested_ultimate = key - KEY_1
-		get_viewport().set_input_as_handled()
+	elif menu == Menu.CLOSED and visit != null:
+		if key == KEY_Q:
+			requested_ultimates.assign(team)
+			get_viewport().set_input_as_handled()
+		elif key >= KEY_1 and key < KEY_1 + Rules.MAGES.size():
+			var mage := key - KEY_1
+			if mage not in requested_ultimates:
+				requested_ultimates.append(mage)
+			get_viewport().set_input_as_handled()
 
 func _begin_visit() -> void:
 	_reset_run()
@@ -168,23 +187,29 @@ func _begin_visit() -> void:
 	visit = Node3D.new()
 	visit.name = "ArenaVisit"
 	world.add_child(visit)
+	party = MageParty.new()
+	party.player = player
+	visit.add_child(party)
 	spellbook = Spellbook.new()
 	spellbook.player = player
 	visit.add_child(spellbook)
-	spellbook.mages = team.duplicate()
-	spellbook.set_party_level(level)
-	for index in team:
-		spellbook.equip(Rules.MAGES[index].weapon)
 	ultimates = Ultimates.new()
 	ultimates.player = player
 	ultimates.world = world
 	ultimates.room = arena_room
 	ultimates.vfx = spellbook.vfx
-	ultimates.prepare(team)
 	visit.add_child(ultimates)
-	player.set_weapon_color(Rules.MAGES[team[0]].color)
+	_add_mage_to_visit(starter_mage)
 	player.in_armory = false
 	hud.set_weapons(spellbook.spells)
+
+func _add_mage_to_visit(index: int) -> void:
+	team.append(index)
+	var actor := party.add_mage(index)
+	spellbook.mages = team.duplicate()
+	spellbook.set_party_level(level)
+	spellbook.equip(Rules.MAGES[index].weapon, actor)
+	ultimates.add_mage(index, actor)
 
 func _end_visit() -> void:
 	if visit == null:
@@ -194,12 +219,14 @@ func _end_visit() -> void:
 	visit = null
 	spellbook = null
 	ultimates = null
-	requested_ultimate = -1
+	party = null
+	team.assign([starter_mage])
+	requested_ultimates.clear()
 	guardian = null
 	slam_warning = null
 	slam_charge = null
 	player.in_armory = true
-	player.set_weapon_color(Rules.MAGES[team[0]].color)
+	player.set_weapon_color(Rules.MAGES[starter_mage].color)
 	player.dash_timer = 0.0
 	player.dash_cooldown = 0.0
 	player.hurt_cooldown = 0.0
@@ -207,7 +234,6 @@ func _end_visit() -> void:
 	player.alive = true
 
 func _show_location() -> void:
-	hud.set_team_size(team.size())
 	hud.set_status("")
 	hud.hide_notice()
 	match arena:
@@ -217,6 +243,8 @@ func _show_location() -> void:
 			hud.set_location("Arena Grounds", false, HUD.GOLD)
 		LAYOUT_LAB:
 			hud.set_location("Layout Lab", false, HUD.GOLD)
+		MAGE_HALL:
+			hud.set_location("Mage Hall", false, HUD.GOLD)
 		_:
 			var stage: Dictionary = Rules.ARENAS[arena]
 			hud.set_location("", visit != null, stage.accent)
@@ -224,9 +252,10 @@ func _show_location() -> void:
 				_update_arena_hud()
 
 func _reset_run() -> void:
+	team.clear()
 	level = 1
 	xp = 0
-	xp_goal = Rules.CAMPAIGN_XP_FOR_LEVEL + _team_xp_increase()
+	xp_goal = Rules.CAMPAIGN_XP_FOR_LEVEL
 	health = Rules.PLAYER_MAX_HEALTH
 	elapsed = 0.0
 	wave_clock = 0.0
@@ -238,11 +267,60 @@ func _reset_run() -> void:
 	boss_spawned = false
 	boss_defeated = false
 	slam_clock = 0.0
-	requested_ultimate = -1
+	requested_ultimates.clear()
 	won = false
 	pending_offers.clear()
 	active_pad = -1
+	active_mage_pad = -1
 	spend_clock = 0.0
+
+func _refresh_mage(index: int) -> void:
+	world.mage_hall.update_station(index, mage_costs[index], index == starter_mage)
+
+func _choose_starter(index: int) -> void:
+	if index < 0 or index == starter_mage or not _mage_unlocked(index):
+		return
+	var previous := starter_mage
+	starter_mage = index
+	team.assign([starter_mage])
+	player.set_mage_color(Rules.MAGES[index].color)
+	_refresh_mage(previous)
+	_refresh_mage(index)
+	hud.flash("%s selected" % Rules.MAGES[index].name, Rules.MAGES[index].color)
+	_save_progress()
+
+func _update_mage_hall(delta: float) -> void:
+	var index := world.mage_hall.station_at(player.position)
+	if index != active_mage_pad:
+		active_mage_pad = index
+		spend_clock = 0.69
+		purse_label.hide()
+	if index < 0:
+		hud.set_status("Choose a starter  ·  Portal to Spell Shop & Arenas")
+		return
+	var mage: Dictionary = Rules.MAGES[index]
+	if _mage_unlocked(index):
+		purse_label.hide()
+		hud.set_status("%s  ·  %s  ·  %s" % [
+			mage.name, Rules.WEAPONS[mage.weapon].name, "Starting mage" if index == starter_mage else "Press F to choose"])
+		return
+	var currency: int = mage.currency
+	var color: String = Rules.CRYSTAL_NAMES[currency].to_lower()
+	if balances[currency] == 0:
+		hud.set_status("%s  ·  Need %d %s crystals" % [mage.name, mage_costs[index], color])
+		return
+	hud.set_status("%s  ·  Paying %d %s crystals" % [mage.name, mage_costs[index], color])
+	spend_clock -= delta
+	if spend_clock > 0.0:
+		return
+	spend_clock += Rules.CRYSTAL_SPEND_INTERVAL
+	mage_costs[index] -= 1
+	_pay_crystal(currency, MageHall.station(index))
+	_refresh_mage(index)
+	if _mage_unlocked(index):
+		purse_label.hide()
+		hud.flash("%s unlocked  ·  Press F to choose" % mage.name, mage.color)
+	_save_progress()
 
 func _update_armory(delta: float) -> void:
 	var pad := _pad_at(player.position)
@@ -294,21 +372,24 @@ func _show_purse(currency: int) -> void:
 	purse_tween.tween_property(purse_label, "scale", Vector3.ONE, 0.15)
 
 func _spend_crystal(pad: int, currency: int) -> void:
-	balances[currency] -= 1
 	costs_remaining[pad] -= 1
-	_show_purse(currency)
-	var gem := Art.gem(world, purse_label.global_position + Vector3.UP * 0.32, Vector3(0.32, 0.51, 0.32), Rules.CRYSTAL_COLORS[currency], true)
-	var slide := gem.create_tween().set_parallel()
-	slide.tween_property(gem, "position", Region.PAD_POSITIONS[pad] + Vector3.UP * 0.18, 0.33).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	slide.tween_property(gem, "rotation:y", TAU, 0.33)
-	slide.tween_property(gem, "scale", Vector3.ONE * 0.14, 0.33)
-	slide.chain().tween_callback(gem.queue_free)
-	hud.set_balances(balances)
+	_pay_crystal(currency, Region.PAD_POSITIONS[pad])
 	_refresh_pad(pad)
 	if costs_remaining[pad] == 0:
 		var weapon: Dictionary = Rules.WEAPONS[pad]
 		hud.flash("%s unlocked" % weapon.name, weapon.color)
 	_save_progress()
+
+func _pay_crystal(currency: int, destination: Vector3) -> void:
+	balances[currency] -= 1
+	_show_purse(currency)
+	var gem := Art.gem(world, purse_label.global_position + Vector3.UP * 0.32, Vector3(0.32, 0.51, 0.32), Rules.CRYSTAL_COLORS[currency], true)
+	var slide := gem.create_tween().set_parallel()
+	slide.tween_property(gem, "position", destination + Vector3.UP * 0.18, 0.33).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	slide.tween_property(gem, "rotation:y", TAU, 0.33)
+	slide.tween_property(gem, "scale", Vector3.ONE * 0.14, 0.33)
+	slide.chain().tween_callback(gem.queue_free)
+	hud.set_balances(balances)
 
 func _wave_phase() -> int:
 	var buildup := Rules.CAMPAIGN_BUILDUP_PHASES
@@ -363,9 +444,9 @@ func _update_arena(delta: float) -> void:
 		if count > 0:
 			_spawn_wave(count, ceili(float(count * runners) / wave_size))
 	ultimates.step(delta)
-	if requested_ultimate >= 0:
-		ultimates.cast(requested_ultimate)
-		requested_ultimate = -1
+	if not requested_ultimates.is_empty():
+		ultimates.cast_many(requested_ultimates)
+		requested_ultimates.clear()
 	if boss_spawned and not boss_defeated and is_instance_valid(guardian) and guardian.freeze_timer <= 0.0 and not guardian.executing:
 		_update_guardian_slam(delta)
 	spellbook.step(delta)
@@ -502,10 +583,6 @@ func _on_enemy_died(enemy: Node, at: Vector3, _attack_id: int, _damage: float) -
 			_end_guardian_rally()
 			notice += " · Runners slowed"
 		hud.flash(notice)
-		if arena == Rules.ARENAS.size() - 1 and not dark_unlocked and not world.is_lab_room(arena_room):
-			dark_unlocked = true
-			_save_progress()
-			hud.flash("Dark Mage unlocked", Rules.MAGES[4].color)
 	else:
 		var target: int = Rules.CAMPAIGN_CRYSTAL_TARGET_KILLS[arena]
 		enemy_crystal_progress += crystal_budget
@@ -526,12 +603,14 @@ func _end_guardian_rally() -> void:
 func _crystal_budget(currency: int) -> int:
 	var cheapest := 0
 	var highest := 0
-	for index in Region.PAD_POSITIONS.size():
-		var weapon: Dictionary = Rules.WEAPONS[index]
-		if weapon.currency == currency:
-			highest = maxi(highest, weapon.cost)
-			if costs_remaining[index] > 0 and (cheapest == 0 or weapon.cost < cheapest):
-				cheapest = weapon.cost
+	var prices := Rules.WEAPONS + Rules.MAGES
+	var remaining := costs_remaining + mage_costs
+	for index in prices.size():
+		var item: Dictionary = prices[index]
+		if item.currency == currency:
+			highest = maxi(highest, item.cost)
+			if remaining[index] > 0 and (cheapest == 0 or item.cost < cheapest):
+				cheapest = item.cost
 	return cheapest if cheapest > 0 else highest
 
 func _drop_crystals(amount: int, at: Vector3) -> void:
@@ -592,7 +671,7 @@ func _finish_run(survived: bool) -> void:
 		open_arenas = mini(Rules.ARENAS.size(), maxi(open_arenas, arena + 2))
 		if open_arenas > previous:
 			world.unlock_arena(open_arenas - 1)
-			detail = "\n%s unlocked  ·  Another arena is open." % Rules.MAGES[open_arenas - 1].name
+			detail = "\nAnother arena is open."
 		_save_progress()
 	if swept:
 		_update_arena_hud()
@@ -651,9 +730,10 @@ func _unlocked_spells() -> Array[int]:
 func _check_level_up() -> void:
 	if menu != Menu.CLOSED or visit == null or not player.alive:
 		return
-	var new_spells := _available_new_spells()
+	var recruits := _available_recruits()
+	var new_spells := _available_new_spells(recruits)
 	var upgrades := spellbook.available_upgrades()
-	if new_spells.is_empty() and upgrades.is_empty():
+	if recruits.is_empty() and new_spells.is_empty() and upgrades.is_empty():
 		xp_goal = Rules.CAMPAIGN_MAX_RANK_XP + _team_xp_increase()
 		if xp >= xp_goal:
 			@warning_ignore("integer_division")
@@ -670,26 +750,42 @@ func _check_level_up() -> void:
 	spellbook.set_party_level(level)
 	xp_goal = mini(xp_goal + Rules.CAMPAIGN_XP_LEVEL_STEP, Rules.CAMPAIGN_XP_LEVEL_CAP + _team_xp_increase())
 	_update_arena_hud()
-	_open_menu(Menu.LEVEL_UP, "Spell Shop  ·  Level %d" % level, "%d / %d equipped" % [
-		spellbook.spells.size(), Rules.MAX_WEAPONS])
+	_open_menu(Menu.LEVEL_UP, "Level %d" % level, "Mages %d/%d  ·  Spells %d/%d" % [
+		team.size(), Rules.MAX_TEAM_SIZE, spellbook.spells.size(), Rules.MAX_WEAPONS])
 	shop_can_reroll = true
-	_roll_offers(new_spells, upgrades)
+	_roll_offers(recruits, new_spells, upgrades)
 	_show_shop_offers()
 	hud.add_shop_controls(_reroll_shop, _skip_shop)
 	hud.show_stats(spellbook, level, health)
 
 func _team_xp_increase() -> int:
-	return (team.size() - 1) * Rules.CAMPAIGN_XP_PER_TEAMMATE
+	return maxi(0, team.size() - 1) * Rules.CAMPAIGN_XP_PER_TEAMMATE
 
-func _available_new_spells() -> Array[int]:
-	if spellbook.spells.size() >= Rules.MAX_WEAPONS:
+func _available_recruits() -> Array[int]:
+	var recruits: Array[int] = []
+	if team.size() < Rules.MAX_TEAM_SIZE:
+		for index in Rules.MAGES.size():
+			if _mage_unlocked(index) and index not in team:
+				recruits.append(index)
+	return recruits
+
+func _available_new_spells(recruits: Array[int]) -> Array[int]:
+	var reserved := mini(recruits.size(), Rules.MAX_TEAM_SIZE - team.size())
+	if spellbook.spells.size() + reserved >= Rules.MAX_WEAPONS:
 		return []
-	return _unlocked_spells().filter(func(index: int) -> bool: return not spellbook.has_spell(index))
+	var starter_weapons := recruits.map(func(index: int) -> int: return Rules.MAGES[index].weapon)
+	return _unlocked_spells().filter(func(index: int) -> bool:
+		return not spellbook.has_spell(index) and index not in starter_weapons)
 
 func _show_shop_offers() -> void:
 	hud.clear_options()
 	for index in pending_offers.size():
 		var offer := pending_offers[index]
+		if offer.has("mage"):
+			var mage: Dictionary = Rules.MAGES[offer.mage]
+			var description := "%s  ·  Aura  %s\n[%d] %s" % [Rules.WEAPONS[mage.weapon].name, mage.passive, offer.mage + 1, mage.ultimate]
+			hud.add_option(mage.name, description, mage.color, _apply_offer.bind(index), "Recruit")
+			continue
 		if offer.has("weapon"):
 			var weapon: Dictionary = Rules.WEAPONS[offer.weapon]
 			hud.add_option(weapon.name, weapon.description, Color.WHITE, _apply_offer.bind(index), "New spell")
@@ -708,35 +804,45 @@ func _reroll_shop() -> void:
 		return
 	shop_can_reroll = false
 	hud.mark_reroll_used()
-	_roll_offers(_available_new_spells(), spellbook.available_upgrades())
+	var recruits := _available_recruits()
+	_roll_offers(recruits, _available_new_spells(recruits), spellbook.available_upgrades())
 	_show_shop_offers()
 
 func _skip_shop() -> void:
 	if menu == Menu.LEVEL_UP:
 		_close_shop()
 
-func _roll_offers(new_spells: Array[int], upgrades: Array[Dictionary]) -> void:
+func _roll_offers(recruits: Array[int], new_spells: Array[int], upgrades: Array[Dictionary]) -> void:
+	recruits.shuffle()
 	new_spells.shuffle()
 	upgrades.shuffle()
 	if not pending_offers.is_empty():
 		# Prefer cards that were absent from the previous roll, within each offer type.
 		var previous_weapons := {}
+		var previous_mages := {}
 		var previous_stats := {}
 		for offer in pending_offers:
-			if offer.has("weapon"):
+			if offer.has("mage"):
+				previous_mages[offer.mage] = true
+			elif offer.has("weapon"):
 				previous_weapons[offer.weapon] = true
 			else:
 				previous_stats[[offer.spell.data.id, offer.stat]] = true
 		new_spells = new_spells.filter(func(index: int) -> bool: return not previous_weapons.has(index)) \
 			+ new_spells.filter(func(index: int) -> bool: return previous_weapons.has(index))
+		recruits = recruits.filter(func(index: int) -> bool: return not previous_mages.has(index)) \
+			+ recruits.filter(func(index: int) -> bool: return previous_mages.has(index))
 		upgrades = upgrades.filter(func(offer: Dictionary) -> bool: return not previous_stats.has([offer.spell.data.id, offer.stat])) \
 			+ upgrades.filter(func(offer: Dictionary) -> bool: return previous_stats.has([offer.spell.data.id, offer.stat]))
-	# Keep a new spell available while there's room and fill the other cards with stat upgrades.
-	var new_count := mini(new_spells.size(), maxi(1, 3 - upgrades.size()))
 	pending_offers.clear()
+	var recruit_count := mini(recruits.size(), 2 if not upgrades.is_empty() else 3)
+	for index in recruit_count:
+		pending_offers.append({"mage": recruits[index]})
+	var available := 3 - recruit_count
+	var new_count := mini(new_spells.size(), maxi(1, available - upgrades.size()) if available > 0 and recruit_count < 2 else 0)
 	for index in new_count:
 		pending_offers.append({"weapon": new_spells[index]})
-	for offer: Dictionary in upgrades.slice(0, 3 - new_count):
+	for offer: Dictionary in upgrades.slice(0, available - new_count):
 		var rarity := Rules.upgrade_rarity(rarity_rng.randi_range(0, 99))
 		offer.rarity = rarity
 		offer.value = spellbook.next_stat(offer.spell, offer.stat, rarity)
@@ -746,7 +852,12 @@ func _apply_offer(choice: int) -> void:
 	if menu != Menu.LEVEL_UP or not (choice >= 0 and choice < pending_offers.size()):
 		return
 	var offer := pending_offers[choice]
-	if offer.has("weapon"):
+	if offer.has("mage"):
+		var mage: Dictionary = Rules.MAGES[offer.mage]
+		_add_mage_to_visit(offer.mage)
+		xp_goal += Rules.CAMPAIGN_XP_PER_TEAMMATE
+		hud.flash("%s joined  ·  %s" % [mage.name, mage.passive], mage.color)
+	elif offer.has("weapon"):
 		spellbook.equip(offer.weapon)
 	else:
 		spellbook.apply_upgrade(offer)
@@ -761,58 +872,19 @@ func _close_shop() -> void:
 	_check_level_up.call_deferred()
 
 func _show_pause() -> void:
-	var description := "Crystals and spell purchases save as you play."
+	var description := "Crystals, mage unlocks, and spell purchases save as you play."
 	if world.is_lab_room(arena_room) or arena == LAYOUT_LAB:
-		description = "Practice runs use your team and unlocked spells. Practice rewards stay in the lab."
+		description = "Practice runs use your unlocked roster and spells. Practice rewards stay in the lab."
 	_open_menu(Menu.PAUSE, "Paused", description)
 	hud.add_option("Resume", "Continue playing", HUD.PAPER, _close_menu)
 	if arena < 0:
-		hud.add_option("Reset all progress", "Start over from the Spell Shop", Color("ff9d9d"), _confirm_reset)
+		hud.add_option("Reset all progress", "Start over from the Mage Hall", Color("ff9d9d"), _confirm_reset)
 	elif visit != null:
 		hud.show_stats(spellbook, level, health)
 	hud.add_option("Exit Game", "End this session and keep your saved progress", HUD.PAPER, _exit_game)
 
 func _mage_unlocked(index: int) -> bool:
-	return dark_unlocked if index == 4 else index < open_arenas
-
-func _show_team() -> void:
-	if visit != null or menu not in [Menu.CLOSED, Menu.TEAM]:
-		return
-	_open_menu(Menu.TEAM, "Mage Team", "%d / %d selected  ·  The first selected mage leads. Each mage fills one spell slot." % [team.size(), Rules.MAX_TEAM_SIZE])
-	for index in Rules.MAGES.size():
-		var mage: Dictionary = Rules.MAGES[index]
-		var unlocked := _mage_unlocked(index)
-		var selected := index in team
-		var badge := "Locked"
-		if unlocked:
-			badge = ("Leader" if index == team[0] else "In team") if selected else "Available"
-		var detail := "%s  ·  %s\n[%d] %s  ·  %s" % [
-			Rules.WEAPONS[mage.weapon].name, mage.passive, index + 1, mage.ultimate, mage.effect]
-		if not unlocked:
-			detail += "\n" + mage.unlock
-		hud.add_option(mage.name, detail, mage.color, _toggle_mage.bind(index), badge)
-		var button := hud.actions[-1]
-		button.custom_minimum_size.y = 76.0 if unlocked else 94.0
-		button.disabled = not unlocked or (selected and team.size() == 1) or (not selected and team.size() == Rules.MAX_TEAM_SIZE)
-		if unlocked and not selected and team.size() == Rules.MAX_TEAM_SIZE:
-			button.tooltip_text = "Remove a mage to open a team slot."
-	hud.add_option("Done", "", HUD.PAPER, _close_menu)
-
-func _toggle_mage(index: int) -> void:
-	if menu != Menu.TEAM or not _mage_unlocked(index):
-		return
-	if index in team:
-		if team.size() <= 1:
-			return
-		team.erase(index)
-	elif team.size() < Rules.MAX_TEAM_SIZE:
-		team.append(index)
-	else:
-		return
-	player.set_mage_color(Rules.MAGES[team[0]].color)
-	hud.set_team_size(team.size())
-	_save_progress()
-	_show_team()
+	return mage_costs[index] == 0
 
 func _exit_game() -> void:
 	if menu != Menu.PAUSE:
@@ -823,14 +895,14 @@ func _exit_game() -> void:
 		return
 	_end_visit()
 	_open_menu(Menu.EXITED, "Game closed", "Your progress is saved. You can close this tab or play again.")
-	hud.add_option("Play again", "Return to the Spell Shop", HUD.PAPER, _restart_web)
+	hud.add_option("Play again", "Return to the Mage Hall", HUD.PAPER, _restart_web)
 
 func _restart_web() -> void:
 	get_tree().paused = false
 	get_tree().reload_current_scene.call_deferred()
 
 func _confirm_reset(error := "") -> void:
-	var description := "This clears your crystals, spell purchases,\nmage team, and arena unlocks. It cannot be undone."
+	var description := "This clears your crystals, mage purchases,\nspell purchases, and arena unlocks. It cannot be undone."
 	if not error.is_empty():
 		description += "\n\n" + error
 	_open_menu(Menu.RESET, "Start over?", description)
@@ -849,7 +921,8 @@ func _reset_progress() -> void:
 		return
 	_load_progress()
 	_reset_run()
-	arena = ARMORY
+	team.assign([starter_mage])
+	arena = MAGE_HALL
 	remove_child(world)
 	world.queue_free()
 	_build_world()
@@ -877,16 +950,20 @@ func _load_progress() -> void:
 	for index in balances.size():
 		balances[index] = maxi(0, int(data.get_value("crystals", Rules.CRYSTAL_KINDS[index], 0)))
 	open_arenas = clampi(int(data.get_value("arenas", "open", 1)), 1, Rules.ARENAS.size())
-	dark_unlocked = data.get_value("mages", "dark_unlocked", false) == true
-	team.clear()
+	mage_costs.clear()
+	starter_mage = 0
+	var legacy_roster := data.has_section("mages") and not data.has_section("mage_prices")
 	var saved_team: Variant = data.get_value("mages", "team", PackedStringArray())
-	if saved_team is PackedStringArray:
-		for id: String in saved_team:
-			for index in Rules.MAGES.size():
-				if Rules.MAGES[index].id == id and index not in team and _mage_unlocked(index) and team.size() < Rules.MAX_TEAM_SIZE:
-					team.append(index)
-	if team.is_empty():
-		team.append(0)
+	var legacy_starter: String = saved_team[0] if saved_team is PackedStringArray and not saved_team.is_empty() else "fire"
+	var saved_starter: String = str(data.get_value("mages", "starter", legacy_starter))
+	for index in Rules.MAGES.size():
+		var mage: Dictionary = Rules.MAGES[index]
+		var old_unlocked: bool = index < open_arenas if index < 4 else data.get_value("mages", "dark_unlocked", false) == true
+		var initial_cost: int = 0 if legacy_roster and old_unlocked else mage.cost
+		mage_costs.append(clampi(int(data.get_value("mage_prices", mage.id, initial_cost)), 0, mage.cost))
+		if mage.id == saved_starter and _mage_unlocked(index):
+			starter_mage = index
+	team.assign([starter_mage])
 	costs_remaining.clear()
 	for weapon in Rules.WEAPONS:
 		var cost: int = weapon.cost
@@ -907,11 +984,9 @@ func _save_progress() -> void:
 	for index in balances.size():
 		data.set_value("crystals", Rules.CRYSTAL_KINDS[index], balances[index])
 	data.set_value("arenas", "open", open_arenas)
-	data.set_value("mages", "dark_unlocked", dark_unlocked)
-	var saved_team := PackedStringArray()
-	for index in team:
-		saved_team.append(Rules.MAGES[index].id)
-	data.set_value("mages", "team", saved_team)
+	data.set_value("mages", "starter", Rules.MAGES[starter_mage].id)
+	for index in mage_costs.size():
+		data.set_value("mage_prices", Rules.MAGES[index].id, mage_costs[index])
 	for index in costs_remaining.size():
 		data.set_value("spells", Rules.WEAPONS[index].id, costs_remaining[index])
 	var result := data.save(progress_path)

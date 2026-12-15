@@ -10,19 +10,18 @@ const MAX_WEAPONS := 4
 const MAX_WEAPON_LEVEL := 10
 const MAX_TEAM_SIZE := 4
 const MAGES := [
-	{"id": "fire", "name": "Fire Mage", "weapon": 1, "color": Color("ffa276"), "unlock": "Available from the start",
+	{"id": "fire", "name": "Fire Mage", "weapon": 1, "color": Color("ffa276"), "currency": 0, "cost": 0,
 		"passive": "+1% team spell damage per level", "ultimate": "Meteor Shower", "effect": "Five meteors deal heavy area damage", "cooldown": 58.0},
-	{"id": "frost", "name": "Frost Mage", "weapon": 3, "color": Color("9aeaff"), "unlock": "Clear Verdant Ruins",
+	{"id": "frost", "name": "Frost Mage", "weapon": 3, "color": Color("9aeaff"), "currency": 0, "cost": 12,
 		"passive": "+1% team attack speed per level", "ultimate": "Frost Nova", "effect": "Damages and freezes every enemy for 3s", "cooldown": 55.0},
-	{"id": "arcane", "name": "Arcane Mage", "weapon": 9, "color": Color("eea8f9"), "unlock": "Clear Azure Basin",
+	{"id": "arcane", "name": "Arcane Mage", "weapon": 9, "color": Color("eea8f9"), "currency": 1, "cost": 16,
 		"passive": "+1% team spell size per level", "ultimate": "Gravity Well", "effect": "Pulls nearby enemies into a vortex", "cooldown": 52.0},
-	{"id": "lightning", "name": "Lightning Mage", "weapon": 10, "color": Color("fbe188"), "unlock": "Clear Amethyst Court",
-		"passive": "+1 Lightning Bolt projectile every 3 levels", "ultimate": "Thunder Judgment", "effect": "Hits every enemy for 50% of max HP", "cooldown": 76.0},
-	{"id": "dark", "name": "Dark Mage", "weapon": 4, "color": Color("c0a0ff"), "unlock": "Defeat the Cinder Sovereign",
-		"passive": "+1 Spinning Orbs bounce every 3 levels", "ultimate": "Soul Reap", "effect": "Marks and executes one random enemy", "cooldown": 60.0},
+	{"id": "lightning", "name": "Lightning Mage", "weapon": 10, "color": Color("fbe188"), "currency": 2, "cost": 16,
+		"passive": "+1 team projectile or orb every 3 levels", "ultimate": "Thunder Judgment", "effect": "Hits every enemy for 50% of max HP", "cooldown": 76.0},
+	{"id": "dark", "name": "Dark Mage", "weapon": 4, "color": Color("c0a0ff"), "currency": 3, "cost": 20,
+		"passive": "+1 team bounce every 3 levels", "ultimate": "Soul Reap", "effect": "Marks and executes one random enemy", "cooldown": 60.0},
 ]
 const MAGE_ULTIMATE_WARMUP := 24.0
-const MAGE_SHARED_COOLDOWN := 12.0
 const MAGE_PASSIVE_PER_LEVEL := 0.01
 const MAGE_EXTRA_EVERY_LEVELS := 3
 const MAGE_METEOR_COUNT := 5
@@ -33,7 +32,9 @@ const MAGE_NOVA_FREEZE := 3.0
 const MAGE_VORTEX_RADIUS := 34.0
 const MAGE_THUNDER_FRACTION := 0.50
 const MAGE_REAP_DELAY := 0.72
-const MAGE_ORB_BOUNCE_DAMAGE := 0.46
+const MAGE_AURA_PROJECTILE_DAMAGE := 0.35
+const MAGE_AURA_BOUNCE_DAMAGE := 0.38
+const MAGE_AURA_CHAIN_INTERVAL := 0.60
 const UPGRADE_RARITIES := [
 	{"name": "Common", "color": Color("ffffff"), "weight": 55, "boost": 1.00, "extra_units": 0},
 	{"name": "Uncommon", "color": Color("a5ef8e"), "weight": 27, "boost": 1.20, "extra_units": 0},
@@ -56,8 +57,8 @@ const WEAPONS := [
 		"stats": {"damage": [31.0, 12.0], "crit": [0.10, 0.11], "rate": [1.2, 0.29], "count": [2, 1]}},
 	{"id": "frost_bolt", "name": "Frost Bolt", "description": "Slows separate targets for 3s", "color": Color("9aeaff"), "cost": 16, "currency": 1, "range": 25.0, "speed": 48.0,
 		"stats": {"damage": [32.0, 12.0], "crit": [0.06, 0.11], "rate": [1.1, 0.27], "count": [2, 1], "slow": [0.10, 0.09]}},
-	{"id": "spinning_orbs", "name": "Spinning Orbs", "description": "Orbits you and pushes foes away", "color": Color("f7dd7d"), "cost": 34, "currency": 0, "range": 3.2,
-		"stats": {"damage": [42.0, 17.0], "crit": [0.08, 0.12], "spin": [0.54, 0.15], "orbs": [2, 1], "push": [6.0, 2.6]}},
+	{"id": "spinning_orbs", "name": "Spinning Orbs", "description": "Orbits you and pushes foes away", "color": Color("f7dd7d"), "cost": 34, "currency": 0, "range": 4.1,
+		"stats": {"damage": [56.0, 17.0], "crit": [0.08, 0.12], "spin": [0.57, 0.15], "orbs": [2, 1], "push": [6.0, 2.6]}},
 	{"id": "arcane_bolt", "name": "Arcane Bolt", "description": "Each bolt bounces between enemies", "color": Color("ddaaff"), "cost": 26, "currency": 2, "range": 24.0, "speed": 55.0,
 		"stats": {"damage": [37.0, 13.0], "crit": [0.08, 0.11], "rate": [0.86, 0.19], "count": [1, 1], "bounces": [2, 1]}},
 	{"id": "fire_blast", "name": "Fire Blast", "description": "A large fire sphere pierces foes", "color": Color("ffb668"), "cost": 16, "currency": 3, "range": 26.0, "speed": 24.0,
@@ -67,7 +68,7 @@ const WEAPONS := [
 	{"id": "tornado", "name": "Tornado", "description": "A whirlwind sweeps foes aside", "color": Color("b7f5dc"), "cost": 30, "currency": 3, "range": 22.0, "speed": 18.0,
 		"stats": {"damage": [45.0, 16.0], "crit": [0.06, 0.13], "rate": [0.77, 0.20], "push": [12.0, 3.3]}},
 	{"id": "arcane_field", "name": "Arcane Field", "description": "A circle of repeating damage", "color": Color("eea8f9"), "cost": 16, "currency": 2,
-		"stats": {"damage": [24.0, 9.0], "crit": [0.08, 0.12], "rate": [1.6, 0.36], "size": [3.8, 0.72]}},
+		"stats": {"damage": [30.0, 9.0], "crit": [0.08, 0.12], "rate": [1.6, 0.36], "size": [3.8, 0.72]}},
 	{"id": "lightning_bolt", "name": "Lightning Bolt", "description": "Calls lightning down on separate enemies", "color": Color("fbe188"), "cost": 0, "currency": 3, "range": 25.0,
 		"stats": {"damage": [46.0, 12.0], "crit": [0.10, 0.10], "rate": [0.80, 0.18], "count": [1, 1]}},
 ]
@@ -75,7 +76,7 @@ const ARENAS := [
 	{"name": "Verdant Ruins", "boss": "Moss Sentinel", "currency": 0, "health": 46.0, "boss_health": 2600.0, "wave_bonus": 0, "cap_bonus": 0, "speed": 4.5, "contact": 9.0, "ground": Color("8ac6a0"), "stone": Color("e0d8a9"), "accent": Color("a7ef64"), "sky": Color("71cfc5")},
 	{"name": "Azure Basin", "boss": "Basin Keeper", "currency": 1, "health": 91.0, "boss_health": 3750.0, "wave_bonus": 1, "cap_bonus": 4, "speed": 5.0, "contact": 12.0, "ground": Color("92ccde"), "stone": Color("d7e4ed"), "accent": Color("80e4ff"), "sky": Color("73bbef")},
 	{"name": "Amethyst Court", "boss": "Amethyst Regent", "currency": 2, "health": 126.0, "boss_health": 4800.0, "wave_bonus": 2, "cap_bonus": 8, "speed": 5.3, "contact": 13.0, "ground": Color("bba8db"), "stone": Color("e8d7e8"), "accent": Color("e1afff"), "sky": Color("a9a4ec")},
-	{"name": "Cinder Vault", "boss": "Cinder Sovereign", "currency": 3, "health": 157.0, "boss_health": 7100.0, "wave_bonus": 3, "cap_bonus": 12, "speed": 5.6, "contact": 14.0, "ground": Color("e7af89"), "stone": Color("ffe0ae"), "accent": Color("ffc170"), "sky": Color("eca87f")},
+	{"name": "Cinder Vault", "boss": "Cinder Sovereign", "currency": 3, "health": 157.0, "boss_health": 7450.0, "wave_bonus": 3, "cap_bonus": 12, "speed": 5.6, "contact": 14.0, "ground": Color("e7af89"), "stone": Color("ffe0ae"), "accent": Color("ffc170"), "sky": Color("eca87f")},
 ]
 const CAMPAIGN_ARENA_HALF := 33.0
 const CAMPAIGN_DURATION := 120.0
@@ -102,7 +103,7 @@ const CAMPAIGN_HEALTH_SCALE := [
 	[1.0, 1.26, 1.65, 4.55, 6.40],
 	[1.0, 1.36, 1.78, 3.30, 4.50],
 	[1.0, 1.36, 1.78, 3.35, 4.55],
-	[1.0, 1.36, 1.78, 3.45, 4.65],
+	[1.0, 1.36, 1.78, 3.70, 5.00],
 ]
 const CAMPAIGN_FINALES := [
 	[

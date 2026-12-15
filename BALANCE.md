@@ -2,15 +2,15 @@
 
 ## Spellgarden campaign
 
-Tune spell stats, arena settings, and the `CAMPAIGN_*` and `MAGE_*` constants in `scripts/consts.gd`. The final wave begins at 1:30. Surviving to 2:00 opens the next gate and sweeps up the remaining crystals. Fire Mage starts with Fireball and can learn Zap on the first level-up. Each additional mage brings a rank-one starting weapon and fills one of the four spell slots.
+Tune spell stats, arena settings, and the `CAMPAIGN_*` and `MAGE_*` constants in `scripts/consts.gd`. The final wave begins at 1:30. Surviving to 2:00 opens the next gate and sweeps up the remaining crystals. Each visit begins with the Mage Hall selection. A recruit brings a rank-one starting weapon, fills one of the four spell slots, and contributes an aura for the whole party. The level-up shop reserves enough slots for available recruits and offers additional purchased spells in the remaining slots.
 
-The crystal budget is the full price of the cheapest spell still locked for that arena's color. When all spells of that color are unlocked, use the highest price. Regular defeats release the budget over 60, 90, 108 and 120 kills in Verdant, Azure, Amethyst and Cinder respectively. Defeating the guardian releases 20% of that same budget early, rounded up and limited by the balance of the budget. A clear drops any unreleased remainder and collects the loose crystals. Before a clear, the player keeps the crystals they pick up.
+The crystal budget is the full price of the cheapest locked spell or mage for that arena's color. Once those purchases are unlocked, use the highest price. Regular defeats release the budget over 60, 90, 108 and 120 kills in Verdant, Azure, Amethyst and Cinder respectively. Defeating the guardian releases 20% of that same budget early, rounded up and limited by the balance of the budget. A clear drops any unreleased remainder and collects the loose crystals. Before a clear, the player keeps the crystals they pick up.
 
 Regular enemies drop 12 XP and guardians drop 72 XP. Solo, level 2 takes 24 XP, with later levels costing 2 more each up to 54 XP. Each extra mage raises those costs by 8 XP, so a full team pays 48 XP for level 2 and caps at 78 XP per level. The level-up shop reserves a new spell offer while a spare slot and an eligible purchased spell are available. Picking a card restores 4 HP. Once there are no eligible cards, spending 120 XP plus 8 per extra mage gains a level and restores 6 HP.
 
-Fire, Frost, and Arcane multiply spell damage, rate, and size by `1 + 0.01 × level` respectively. Lightning Bolt adds a distinct target every three levels. At the same breakpoints, Dark Mage adds a chain hit to Spinning Orbs. Each chain hit deals 46% of the orb's normal damage. Spells use these bonuses alongside their upgraded stats.
+Fire, Frost, and Arcane multiply spell damage, rate, and size by `1 + 0.01 × level` respectively. Lightning adds one projectile or orb every three levels to every applicable weapon. Aura projectiles and orbs deal 35% of the regular hit damage. At the same breakpoints, Dark adds one chain hit to every weapon. Chain hits deal 38% of the spell's damage before crits, visit each target once, and can trigger once per cast with a minimum 0.6 seconds between chains from the same spell.
 
-Ultimates start charging for 24 seconds and share a 12-second lockout after each cast. The individual cooldowns are 58 seconds for Fire, 55 for Frost, 52 for Arcane, 76 for Lightning, and 60 for Dark. Fire drops five 210-damage meteors with a radius of 7.6 m each. Frost deals 34 damage and freezes enemies, including the guardian and its slam timer, for 3 seconds. Arcane pulls regular enemies within 34 m into a vortex for 5 seconds. Lightning removes half of every enemy's maximum HP. Dark selects one living enemy uniformly, including guardians, and kills it after a 0.72-second animation.
+Ultimates charge for 24 seconds when their mage joins. The independent cooldowns are 58 seconds for Fire, 55 for Frost, 52 for Arcane, 76 for Lightning, and 60 for Dark. The player can cast every ready ultimate together. Fire drops five 210-damage meteors with a radius of 7.6 m each. Frost deals 34 damage and freezes enemies, including the guardian and its slam timer, for 3 seconds. Arcane pulls regular enemies within 34 m into a vortex for 5 seconds. Lightning removes half of every enemy's maximum HP. Dark selects one living enemy uniformly, including guardians, and kills it after a 0.72-second animation.
 
 Each displayed stat upgrade rolls independently. New spell cards have no rarity. Every upgrade adds one rank and the card previews the exact stat after rounding and caps.
 
@@ -31,23 +31,23 @@ Before the finale, the base wave sizes are 4, 5 and 6 at 0:00, 0:30 and 1:00, wi
 | Verdant | 14 / 18 | 1.55 / 1.20 | 55 / 69 | 10.70 / 11.45 | 2,600 | 10.2 / 30 |
 | Azure | 15 / 19 | 1.52 / 1.17 | 60 / 74 | 10.85 / 11.35 | 3,750 | 10.6 / 31 |
 | Amethyst | 16 / 20 | 1.49 / 1.14 | 65 / 79 | 11.00 / 11.50 | 4,800 | 11.0 / 33 |
-| Cinder | 17 / 21 | 1.46 / 1.11 | 70 / 84 | 11.15 / 11.65 | 7,100 | 11.7 / 36 |
+| Cinder | 17 / 21 | 1.46 / 1.11 | 70 / 84 | 11.15 / 11.65 | 7,450 | 11.7 / 36 |
 
-Defeating the guardian stops its slams, slows reinforcements, and reduces runner speed and contact damage. The 1:30 and 1:45 enemy HP multipliers are 4.55× and 6.40× in Verdant, 3.30× and 4.50× in Azure, 3.35× and 4.55× in Amethyst, and 3.45× and 4.65× in Cinder. The Amethyst Regent emerges closer to the player than the surrounding packs.
+Defeating the guardian stops its slams, slows reinforcements, and reduces runner speed and contact damage. The 1:30 and 1:45 enemy HP multipliers are 4.55× and 6.40× in Verdant, 3.30× and 4.50× in Azure, 3.35× and 4.55× in Amethyst, and 3.70× and 5.00× in Cinder. The Amethyst Regent emerges closer to the player than the surrounding packs.
 
 The cautious pilot plays full runs using the production combat, movement, pickups, and level-up shop. It saves Thunder Judgment for the final wave and checks escape routes when enemies get close.
 
-| Arena | Starting team | Seed | Outcome | Lowest HP |
+| Arena | Starter and recruit pool | Seed | Outcome | Lowest HP |
 | --- | --- | ---: | --- | ---: |
 | Verdant | Fire | 1337 | Clear | 91.0 |
-| Azure | Fire, Frost | 27 | Clear | 44.1 |
-| Amethyst | Fire, Frost, Arcane | 27 | Clear | 100.0 |
-| Cinder | Fire, Frost, Arcane, Lightning | 27 | Clear | 52.6 |
-| Cinder | Fire, Frost, Arcane, Lightning, ultimates disabled | 27 | Defeated at 1:44.22 | 0 |
-| Cinder | Fire, Frost, Arcane, Lightning | 18 | Defeated at 1:45.20 | 0 |
-| Cinder | Fire, Frost, Lightning, Dark | 1337 | Defeated at 1:42.27 | 0 |
+| Azure | Fire with Frost | 27 | Clear | 100.0 |
+| Amethyst | Arcane with Fire and Frost | 42 | Clear | 76.5 |
+| Amethyst | Fire with Frost, Arcane, and Lightning | 27 | Clear | 81.0 |
+| Cinder | Fire with Frost, Arcane, and Lightning | 27 | Defeated at 1:42.27 | 0 |
+| Cinder | Fire with Frost, Arcane, and Lightning, ultimates disabled | 27 | Clear | 23.9 |
+| Cinder | Dark with Fire, Frost, and Lightning | 1337 | Clear | 100.0 |
 
-The matched Cinder runs on seed 27 show how using ultimates changes the finale. The results measure automated gameplay. The campaign and mage team checks cover progression, saved teams, spell behavior, and ultimate timing.
+Ultimate timing changes which XP orbs the pilot collects and which spell upgrades it earns. On Cinder seed 27, the pilot survived the finale with a different build in the run with ultimates disabled. The results measure automated gameplay. The campaign and mage team checks cover migration, crystal purchases, formation movement, auras, and simultaneous casts.
 
 ```powershell
 godot --headless --path . --fixed-fps 60 --script tests/campaign_test.gd

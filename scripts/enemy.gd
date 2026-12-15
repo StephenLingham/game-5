@@ -271,19 +271,19 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= 22.0 * delta
 	move_and_slide()
 
-func take_damage(amount: float, is_crit := false, attack_id := -1) -> void:
-	if defeated or executing or amount <= 0.0:
+func take_damage(amount: float, is_crit := false, attack_id := -1, arena_ultimate := false) -> void:
+	if defeated or (executing and not arena_ultimate) or amount <= 0.0:
 		return
 	# Count health removed, excluding overkill, for every damage source.
 	damage_dealt.emit(minf(amount, maxf(0.0, health)), amount)
-	health -= amount
+	health = maxf(0.0, health - amount) if executing else health - amount
 	_update_health_bar()
 	if campaign_style:
 		_show_damage_number(amount, is_crit)
 	flash_timer = 0.09
 	if is_crit:
 		visual.scale = Vector3.ONE * 1.18
-	if health <= 0.0:
+	if health <= 0.0 and not executing:
 		defeat(attack_id, amount)
 
 func _show_damage_number(amount: float, critical: bool) -> void:

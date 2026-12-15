@@ -4,6 +4,7 @@ const Rules = preload("res://scripts/consts.gd")
 const Shot = preload("res://scripts/spell_shot.gd")
 const Enemy = preload("res://scripts/enemy.gd")
 const Player = preload("res://scripts/player.gd")
+const MageAvatar = preload("res://scripts/mage_avatar.gd")
 const Vfx = preload("res://scripts/vfx/spell_vfx.gd")
 const Visual = preload("res://scripts/vfx/spell_visual.gd")
 
@@ -21,6 +22,7 @@ var rate_multiplier := 1.0
 var size_multiplier := 1.0
 var extra_projectiles := 0
 var extra_bounces := 0
+var combat_time := 0.0
 
 func _ready() -> void:
 	vfx = Vfx.new()
@@ -36,14 +38,20 @@ func has_spell(index: int) -> bool:
 	var id: String = Rules.WEAPONS[index].id
 	return spells.any(func(spell: Dictionary) -> bool: return spell.data.id == id)
 
-func equip(index: int) -> void:
-	if spells.size() >= Rules.MAX_WEAPONS or has_spell(index):
-		return
+func equip(index: int, owner: MageAvatar = null) -> void:
 	var spell: Dictionary = Rules.WEAPONS[index]
+	for entry in spells:
+		if entry.data.id == spell.id:
+			if owner != null:
+				entry.caster = owner
+			return
+	if spells.size() >= Rules.MAX_WEAPONS:
+		return
 	var stats := {}
 	for stat in spell.stats:
 		stats[stat] = spell.stats[stat][0]
-	var entry := {"data": spell, "stats": stats, "level": 1, "clock": 0.0, "charge_checked": false}
+	var entry := {"data": spell, "stats": stats, "level": 1, "clock": 0.0, "charge_checked": false,
+		"caster": owner if owner != null else player.avatar, "chain_ready": 0.0}
 	spells.append(entry)
 	_add_spell_visual(entry)
 
@@ -90,26 +98,29 @@ func set_party_level(level: int) -> void:
 	damage_multiplier = bonus if 0 in mages else 1.0
 	rate_multiplier = bonus if 1 in mages else 1.0
 	var next_size := bonus if 2 in mages else 1.0
-	if not is_equal_approx(next_size, size_multiplier):
-		size_multiplier = next_size
-		_refresh_visuals()
 	@warning_ignore("integer_division")
 	var extra := level / Rules.MAGE_EXTRA_EVERY_LEVELS
-	extra_projectiles = extra if 3 in mages else 0
+	var next_projectiles := extra if 3 in mages else 0
+	if not is_equal_approx(next_size, size_multiplier) or next_projectiles != extra_projectiles:
+		size_multiplier = next_size
+		extra_projectiles = next_projectiles
+		_refresh_visuals()
 	extra_bounces = extra if 4 in mages else 0
 
-func effective_stat(spell: Dictionary, stat: String, value: float) -> float:
+func effective_stat(_spell: Dictionary, stat: String, value: float) -> float:
 	match stat:
 		"damage": return value * damage_multiplier
 		"rate", "spin": return value * rate_multiplier
 		"radius", "size": return value * size_multiplier
-		"count": return value + extra_projectiles if spell.data.id == "lightning_bolt" else value
+		"count", "orbs": return value + extra_projectiles
 		_: return value
 
 func combat_stats(spell: Dictionary) -> Dictionary:
 	var stats: Dictionary = spell.stats.duplicate()
 	for stat in stats:
 		stats[stat] = effective_stat(spell, stat, stats[stat])
+	if extra_projectiles > 0 and not stats.has("count") and spell.data.has("speed"):
+		stats.count = 1 + extra_projectiles
 	return stats
 
 static func stat_text(stat: String, value: float) -> String:
@@ -129,13 +140,14 @@ static func stat_text(stat: String, value: float) -> String:
 			return str(roundi(value))
 
 func step(delta: float) -> void:
+	combat_time += delta
 	var enemies: Array[Node] = get_tree().get_nodes_in_group("enemies")
 	for spell in spells:
 		if spell.data.id == "spinning_orbs":
 			_spin_orbs(spell, enemies, delta)
 			continue
 		if spell.data.id == "arcane_field":
-			field.position = Vector3(player.position.x, 0.04, player.position.z)
+			field.position = _field_position(spell.caster)
 		spell.clock = maxf(0.0, spell.clock - delta * rate_multiplier)
 		if spell.clock > 0.0:
 			_preview_charge(spell, enemies)
@@ -151,35 +163,44 @@ func _preview_charge(spell: Dictionary, enemies: Array[Node]) -> void:
 			"arcane_bolt", "arcane_missile", "frost_bolt", "ice_shard"]:
 		return
 	spell.charge_checked = true
-	if not _targets(enemies, player.muzzle.global_position, spell.data.range, 1).is_empty():
-		vfx.charge(kind, player.focus_gem)
+	var caster: MageAvatar = spell.caster
+	if not _targets(enemies, caster.muzzle.global_position, spell.data.range, 1).is_empty():
+		vfx.charge(kind, caster.focus_gem)
 
 func _cast_volley(spell: Dictionary, enemies: Array[Node]) -> bool:
 	var data: Dictionary = spell.data
 	var stats := combat_stats(spell)
-	var origin := player.muzzle.global_position
+	var caster: MageAvatar = spell.caster
+	var origin := caster.muzzle.global_position
 	var fan: bool = data.id == "ice_shard"
 	var count := int(stats.get("count", 1))
+	var base_count := int(spell.stats.get("count", 1))
 	var targets := _targets(enemies, origin, data.range, 1 if fan else count)
 	if targets.is_empty():
 		return false
 	var aim := (Shot.aim_point(targets[0]) - origin).normalized()
-	player.aim_avatar(aim)
-	vfx.release(data.id, player.focus_gem.global_position, aim)
+	caster.aim(aim)
+	vfx.release(data.id, caster.focus_gem.global_position, aim)
+	var aura_stats := _aura_projectile(stats)
+	var burst := {"chained": false}
 	if fan:
 		for index in count:
 			var spread := minf(8.0, 58.0 / maxf(1, count - 1))
 			var angle := deg_to_rad(spread * (index - (count - 1) * 0.5))
-			_spawn_shot(data, stats, origin, aim.rotated(Vector3.UP, angle))
+			var at_edge := absf(index - (count - 1) * 0.5) >= base_count * 0.5
+			_spawn_shot(spell, aura_stats if at_edge else stats, origin, aim.rotated(Vector3.UP, angle), burst)
 	elif data.id == "lightning_bolt":
-		for enemy in targets:
+		for index in targets.size():
+			var enemy := targets[index]
 			var point := Shot.aim_point(enemy)
 			vfx.lightning(point + Vector3(2.7, 11.5, -1.4), point, data.color)
-			Shot.cast_damage(enemy, stats, origin)
+			Shot.cast_damage(enemy, stats if index < base_count else aura_stats, origin)
+			_chain_once(enemy, spell, burst)
 	else:
-		for enemy in targets:
+		for index in targets.size():
+			var enemy := targets[index]
 			var direction := (Shot.aim_point(enemy) - origin).normalized()
-			_spawn_shot(data, stats, origin, direction, enemy if data.id == "arcane_missile" else null)
+			_spawn_shot(spell, stats if index < base_count else aura_stats, origin, direction, burst, enemy if data.id == "arcane_missile" else null)
 	return true
 
 func _targets(enemies: Array[Node], origin: Vector3, radius: float, count: int) -> Array[Enemy]:
@@ -198,26 +219,31 @@ func _targets(enemies: Array[Node], origin: Vector3, radius: float, count: int) 
 				break
 	return chosen
 
-func _spawn_shot(data: Dictionary, stats: Dictionary, origin: Vector3, direction: Vector3, target: Enemy = null) -> void:
+func _spawn_shot(spell: Dictionary, stats: Dictionary, origin: Vector3, direction: Vector3, burst: Dictionary, target: Enemy = null) -> void:
 	var shot := Shot.new()
 	shot.position = to_local(origin)
 	shot.direction = direction
-	shot.spell = data
+	shot.spell = spell.data
 	shot.stats = stats
 	shot.size_multiplier = size_multiplier
 	shot.target = target
-	shot.shooter = player
+	shot.shooter = spell.caster
 	shot.vfx = vfx
+	if extra_bounces > 0:
+		shot.landed.connect(_chain_once.bind(spell, burst))
 	add_child(shot)
 
 func _pulse_field(spell: Dictionary, enemies: Array[Node]) -> bool:
 	var pulsed := false
 	var stats := combat_stats(spell)
 	var radius: float = stats.size
+	var origin: Vector3 = spell.caster.global_position
+	var burst := {"chained": false}
 	for enemy: Enemy in enemies:
-		var offset := enemy.position - player.position
+		var offset := enemy.global_position - origin
 		if Shot.can_hit(enemy) and Vector2(offset.x, offset.z).length_squared() <= radius * radius:
-			Shot.cast_damage(enemy, stats, player.global_position)
+			Shot.cast_damage(enemy, stats, origin)
+			_chain_once(enemy, spell, burst)
 			pulsed = true
 	if pulsed:
 		vfx.field_pulse(field.global_position, radius)
@@ -225,6 +251,9 @@ func _pulse_field(spell: Dictionary, enemies: Array[Node]) -> bool:
 
 func _spin_orbs(spell: Dictionary, enemies: Array[Node], delta: float) -> void:
 	var stats := combat_stats(spell)
+	var bonus_stats := _aura_projectile(stats)
+	var caster: MageAvatar = spell.caster
+	var burst := {"chained": false}
 	orbit_angle = fposmod(orbit_angle + float(stats.spin) * TAU * delta, TAU)
 	orbit_time += delta * rate_multiplier
 	# Prune expired and dead entries so the contact table stays bounded during a run.
@@ -233,7 +262,7 @@ func _spin_orbs(spell: Dictionary, enemies: Array[Node], delta: float) -> void:
 			next_orb_hit.erase(id)
 	for index in orbs.size():
 		var angle := orbit_angle + TAU * index / orbs.size()
-		var spot := to_local(player.global_position) + Vector3.UP * 0.82 + Vector3(cos(angle), 0, sin(angle)) * float(spell.data.range)
+		var spot := to_local(caster.global_position) + Vector3.UP * 0.82 + Vector3(cos(angle), 0, sin(angle)) * float(spell.data.range)
 		var orb := orbs[index]
 		var from := orb.position
 		orb.position = spot
@@ -245,27 +274,36 @@ func _spin_orbs(spell: Dictionary, enemies: Array[Node], delta: float) -> void:
 			if not Shot.can_hit(enemy) or next_orb_hit.has(enemy.get_instance_id()):
 				continue
 			if to_global(spot).distance_squared_to(Shot.aim_point(enemy)) < (0.62 * size_multiplier + 0.68 * enemy.scale.x) ** 2:
-				_orb_contact(enemy, enemies, stats)
+				vfx.impact("spinning_orbs", Shot.aim_point(enemy))
+				Shot.cast_damage(enemy, stats if index < int(spell.stats.orbs) else bonus_stats, caster.global_position)
+				next_orb_hit[enemy.get_instance_id()] = orbit_time + 0.30
+				_chain_once(enemy, spell, burst)
 
-func _orb_contact(enemy: Enemy, enemies: Array[Node], stats: Dictionary) -> void:
-	var point := Shot.aim_point(enemy)
-	vfx.impact("spinning_orbs", point)
-	Shot.cast_damage(enemy, stats, player.global_position)
-	next_orb_hit[enemy.get_instance_id()] = orbit_time + 0.30
-	if extra_bounces == 0:
+func _aura_projectile(stats: Dictionary) -> Dictionary:
+	var bonus := stats.duplicate()
+	bonus.damage *= Rules.MAGE_AURA_PROJECTILE_DAMAGE
+	bonus.erase("bounces")
+	return bonus
+
+func _chain_once(enemy: Enemy, spell: Dictionary, burst: Dictionary) -> void:
+	if extra_bounces == 0 or burst.chained or combat_time < spell.chain_ready:
 		return
-	var bounce_stats := stats.duplicate()
-	bounce_stats.damage *= Rules.MAGE_ORB_BOUNCE_DAMAGE
+	var point := Shot.aim_point(enemy)
+	var touched := {enemy.get_instance_id(): true}
+	var enemies := get_tree().get_nodes_in_group("enemies")
+	var bounce_damage: float = spell.stats.damage * damage_multiplier * Rules.MAGE_AURA_BOUNCE_DAMAGE
+	burst.chained = true
+	spell.chain_ready = combat_time + Rules.MAGE_AURA_CHAIN_INTERVAL
 	for index in extra_bounces:
-		var available := enemies.filter(func(target: Enemy) -> bool: return not next_orb_hit.has(target.get_instance_id()))
+		var available := enemies.filter(func(target: Enemy) -> bool: return not touched.has(target.get_instance_id()))
 		var targets := _targets(available, point, Rules.ARCANE_BOUNCE_RANGE, 1)
 		if targets.is_empty():
 			break
 		var target := targets[0]
 		var next := Shot.aim_point(target)
 		vfx.lightning(point, next, Rules.MAGES[4].color, 0.09)
-		Shot.cast_damage(target, bounce_stats, point)
-		next_orb_hit[target.get_instance_id()] = orbit_time + 0.30
+		target.take_damage(bounce_damage)
+		touched[target.get_instance_id()] = true
 		point = next
 
 func _refresh_visuals() -> void:
@@ -282,15 +320,19 @@ func _clear_spell_visuals() -> void:
 		field = null
 func _add_spell_visual(spell: Dictionary) -> void:
 	if spell.data.id == "spinning_orbs":
-		for index in int(spell.stats.orbs):
+		for index in int(spell.stats.orbs) + extra_projectiles:
 			var orb := Visual.new()
-			orb.position = to_local(player.global_position)
+			orb.position = to_local(spell.caster.global_position)
 			add_child(orb)
 			orb.build(spell.data.id, spell.data.color, 0.0)
 			orb.scale = Vector3.ONE * size_multiplier
 			orbs.append(orb)
 	elif spell.data.id == "arcane_field":
 		field = Visual.new()
-		field.position = Vector3(player.position.x, 0.04, player.position.z)
+		field.position = _field_position(spell.caster)
 		add_child(field)
 		field.build(spell.data.id, spell.data.color, effective_stat(spell, "size", spell.stats.size))
+
+func _field_position(caster: MageAvatar) -> Vector3:
+	var at := to_local(caster.global_position)
+	return Vector3(at.x, 0.04, at.z)

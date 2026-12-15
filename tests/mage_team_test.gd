@@ -2,6 +2,7 @@ extends SceneTree
 
 const Campaign = preload("res://scripts/campaign.gd")
 const Region = preload("res://scripts/armory_world.gd")
+const Hall = preload("res://scripts/mage_hall.gd")
 const Rules = preload("res://scripts/consts.gd")
 const Enemy = preload("res://scripts/enemy.gd")
 
@@ -18,154 +19,201 @@ func _run() -> void:
 	game.progress_path = "user://mage_team_test_%d.cfg" % Time.get_ticks_usec()
 	root.add_child(game)
 	current_scene = game
-	await _frames(2)
-	_press(KEY_TAB)
-	_expect(paused and game.menu == Campaign.Menu.TEAM and game.team == [0], "Tab opens the roster with Fire Mage selected")
-	game.hud.choose_option(1)
-	_expect(game.hud.actions[1].disabled and game.team == [0], "locked Frost Mage can't join the team")
-	_press(KEY_TAB)
-	game.open_arenas = 4
-	game.dark_unlocked = true
-	_press(KEY_TAB)
-	_press(KEY_2)
-	_press(KEY_3)
-	_press(KEY_4)
-	_press(KEY_5)
-	_expect(game.team == [0, 1, 2, 3] and game.hud.actions[4].disabled, "the roster enforces a four-mage maximum")
-	await _snapshot("roster")
-	_press(KEY_3)
-	_press(KEY_5)
-	_press(KEY_6)
+	await _frames(5)
+	var hall := game.world.mage_hall
+	_expect(game.arena == Campaign.MAGE_HALL and hall.actors[0].visible and hall.pads[1].visible and not hall.actors[1].visible,
+		"the round hall shows the starting Fire Mage and a floor pad for the locked Frost Mage")
+	await _snapshot("hall")
+	_go(Hall.station(1))
+	await _frames(5)
+	_press(KEY_F)
+	_expect(game.starter_mage == 0, "a locked mage cannot be selected")
+	game.balances = [12, 16, 16, 20]
+	await _frames(58)
+	var partial := game.mage_costs[1]
+	_expect(partial > 0 and partial < 12 and game.balances[0] == partial, "the floor pad spends the correct currency gradually")
+	_go(Hall.SPAWN)
+	await _frames(15)
 	var saved := Campaign.new()
 	saved.progress_path = game.progress_path
 	saved._load_progress()
-	_expect(saved.team == [0, 1, 3, 4] and saved.dark_unlocked, "the ordered team and its unlocks survive a reload")
+	_expect(game.mage_costs[1] == partial and saved.mage_costs[1] == partial, "partial mage purchases survive walking away and reloading")
 	saved.free()
-	game.player.position = Region.arena_center(2) + Vector3.UP * 0.04
-	await _frames(3)
-	var starters := game.spellbook.spells.map(func(spell: Dictionary) -> String: return spell.data.id)
-	_expect(starters == ["fireball", "frost_bolt", "lightning_bolt", "spinning_orbs"], "all four selected mages equip their rank-one starters")
-	_expect(game.xp_goal == 48 and game.ultimates.remaining(0) > 23.0, "a full party starts with a larger XP goal and charging ultimates")
-	_expect(not game.ultimates.cast(0), "a charging ultimate cannot cast")
-	game.spellbook.set_party_level(6)
-	var stats := game.spellbook.combat_stats(game.spellbook.spells[2])
-	_expect(is_equal_approx(stats.damage, 46.0 * 1.06) and is_equal_approx(stats.rate, 0.80 * 1.06) and int(stats.count) == 3,
-		"Fire and Frost scale team stats, and level six gives Lightning two extra projectiles")
-	_expect(game.spellbook.extra_bounces == 2, "level six gives Dark two orb bounces")
-	await _test_extra_hits()
+	await _buy_mage(1)
+	_press(KEY_F)
+	_expect(game.starter_mage == 1 and hall.actors[1].visible and not hall.pads[1].visible, "the unlocked model replaces the pad and F selects the starter")
+	await _buy_mage(3)
+	await _buy_mage(4)
+	_go(Hall.EXIT)
+	await _frames(6)
+	_expect(game.arena == Campaign.ARMORY, "the hall portal connects to the Spell Shop and arenas")
+	_go(Region.HALL_PORTAL)
+	await _frames(6)
+	_expect(game.arena == Campaign.MAGE_HALL, "the Spell Shop portal returns to the hall")
+	_go(Region.arena_center(0))
+	await _frames(4)
+	_expect(game.team == [1] and game.party.followers.is_empty() and game.spellbook.has_spell(3), "the visit starts with the chosen mage alone")
+	await _clear_enemies()
+	await _recruit_one()
+	await _recruit_one()
+	await _recruit_one()
+	_expect(game.team.size() == 4 and game.spellbook.spells.size() == 4 and game.party.followers.size() == 3 and game._available_recruits().is_empty(),
+		"XP recruits three visible teammates and the party caps at four")
+	_expect(game.xp_goal == 54, "the XP goal increases when a mage joins")
+	await _test_formation()
+	await _test_auras()
 	await _test_ultimates()
-	await _test_arcane()
+	await _test_next_visit()
 	DirAccess.remove_absolute(game.progress_path)
-	print("Mage team checks %s" % ("passed" if failures == 0 else "failed (%d)" % failures))
+	print("Mage hall and team checks %s" % ("passed" if failures == 0 else "failed (%d)" % failures))
 	quit(0 if failures == 0 else 1)
 
-func _test_extra_hits() -> void:
-	var lightning := game.spellbook.spells[2]
+func _buy_mage(index: int) -> void:
+	_go(Hall.station(index))
+	await _frames(245)
+	_expect(game._mage_unlocked(index), "the hall sells mage %d for its crystal color" % index)
+
+func _recruit_one() -> void:
+	game._on_pickup("arena_xp", game.xp_goal)
+	await _frames(3)
+	for option in game.pending_offers.size():
+		if game.pending_offers[option].has("mage"):
+			game.hud.choose_option(option)
+			await _frames(2)
+			return
+	_expect(false, "level-up offers an unlocked mage while a slot is open")
+
+func _test_formation() -> void:
+	var before := game.player.position
+	var relative: Array[Vector3] = []
+	for follower in game.party.followers:
+		relative.append(follower.global_position - before)
+	Input.action_press("move_forward")
+	await _frames(16)
+	Input.action_release("move_forward")
+	await _frames(2)
+	_expect(game.player.position.distance_to(before) > 0.8, "W moves the formation")
+	for index in game.party.followers.size():
+		var follower := game.party.followers[index]
+		_expect((follower.global_position - game.player.position).is_equal_approx(relative[index]),
+			"each companion matches the leader's travel while staying in formation")
+	_expect(game.spellbook.spells[1].caster != game.spellbook.spells[0].caster, "each mage supplies a separate cast origin")
+	await _snapshot("formation")
+	_go(Region.arena_center(0) + Vector3(32.36, 0, 2))
+	await _frames(4)
+	for follower in game.party.followers:
+		_expect(follower.global_position.x < Region.arena_center(0).x + 33.0, "companions fit inside a wall beside the leader")
+	_go(Region.arena_center(0))
+	await _frames(4)
+
+func _test_auras() -> void:
+	game.spellbook.set_party_level(6)
+	var fire: Dictionary
+	var lightning: Dictionary
+	for spell in game.spellbook.spells:
+		if spell.data.id == "fireball":
+			fire = spell
+		if spell.data.id == "lightning_bolt":
+			lightning = spell
+	var stats := game.spellbook.combat_stats(fire)
+	_expect(is_equal_approx(stats.damage, 36.0 * 1.06) and is_equal_approx(stats.rate, 0.95 * 1.06),
+		"Fire and Frost apply percent buffs across different mages")
+	_expect(int(stats.count) == 3 and game.spellbook.orbs.size() == 4 and game.spellbook.extra_bounces == 2,
+		"Lightning and Dark grant team projectiles, orbiters, and bounces at level six")
 	game.spellbook.loadout([])
 	await _clear_enemies()
 	var first := _enemy(Vector3(-3, 0, -11))
 	var second := _enemy(Vector3(3, 0, -13))
 	var third := _enemy(Vector3(0, 0, -17))
-	var fourth := _enemy(Vector3(11, 0, -15))
-	await _frames(54)
-	var targets := get_nodes_in_group("enemies")
+	await _frames(55)
+	fire.stats.crit = 0.0
+	game.spellbook._cast_volley(fire, get_nodes_in_group("enemies"))
+	var projectiles := get_nodes_in_group("spell_shots")
+	_expect(projectiles.size() == 3 and projectiles.all(func(shot: Node) -> bool: return shot.shooter == fire.caster),
+		"Fire launches three actual projectiles from its own mage")
+	await _frames(39)
+	_expect(first.health < 1000.0 and second.health < 1000.0 and third.health < 1000.0 and fire.chain_ready > 0.0,
+		"Dark aura lets Fireball hits chain to other enemies")
+	var health := third.health
 	lightning.stats.crit = 0.0
-	game.spellbook._cast_volley(lightning, targets)
-	_expect(first.health < 1000.0 and second.health < 1000.0 and third.health < 1000.0 and fourth.health == 1000.0,
-		"Lightning Bolt actually strikes three separate targets at level six")
-	var health_before := [first.health, second.health, third.health, fourth.health]
-	game.spellbook._orb_contact(first, targets, {"damage": 10.0, "crit": 0.0})
-	_expect(first.health < health_before[0] and second.health < health_before[1] and third.health < health_before[2] and fourth.health == health_before[3],
-		"Spinning Orbs actually chains to two other enemies at level six")
+	game.spellbook._cast_volley(lightning, get_nodes_in_group("enemies"))
+	_expect(third.health < health, "Lightning independently strikes a target from its own position")
 
 func _test_ultimates() -> void:
-	game.spellbook.loadout([])
 	await _clear_enemies()
+	_expect(not game.ultimates.cast(0), "each new ultimate charges before its first use")
 	var near := _enemy(Vector3(-3, 0, -10))
-	var far := _enemy(Vector3(17, 0, -13), true)
-	await _frames(54)
-	var far_position := far.position
-	_ready_ultimate(1)
+	var far := _enemy(Vector3(16, 0, -13), true)
+	var third := _enemy(Vector3(2, 0, -16))
+	await _frames(55)
+	for mage in game.team:
+		game.ultimates.cooldowns[mage] = 0.0
+	_press(KEY_1)
 	_press(KEY_2)
 	await _frames(3)
-	_expect(is_equal_approx(near.health, 1000.0 - Rules.MAGE_NOVA_DAMAGE) and is_equal_approx(far.health, near.health),
-		"Frost Nova damages enemies across the arena including the guardian")
-	_expect(far.freeze_timer > 2.90 and far.position == far_position, "the guardian is frozen in place")
-	await _snapshot("frost_nova")
+	_expect(game.ultimates.remaining(0) > 57.0 and game.ultimates.remaining(1) > 54.0 and game.ultimates.remaining(3) == 0.0,
+		"two numbered ultimates can fire on the same physics tick with separate cooldowns")
+	_expect(is_equal_approx(far.health, 966.0) and far.freeze_timer > 2.90, "Frost Nova affects a distant guardian for three seconds")
+	await _snapshot("party_ultimates")
+	_press(KEY_Q)
+	await _frames(3)
+	_expect(game.ultimates.remaining(3) > 75.0 and game.ultimates.remaining(4) > 59.0, "Q fires every ready ultimate during the others' cooldowns")
+	var targets := [near, far, third]
+	var marked: Array = targets.filter(func(enemy: Enemy) -> bool: return enemy.executing)
+	var shocked: Array = targets.filter(func(enemy: Enemy) -> bool: return is_equal_approx(enemy.health, 466.0))
+	_expect(marked.size() == 1 and shocked.size() == 3, "Dark marks one target and Lightning hits every enemy, including the marked one")
 	var freeze := far.freeze_timer
 	_press(KEY_ESCAPE)
-	await _frames(20)
-	_expect(far.freeze_timer == freeze and game.ultimates.shared_cooldown > Rules.MAGE_SHARED_COOLDOWN - 1.0, "pausing holds the freeze and ultimate cooldowns")
+	await _frames(15)
+	_expect(far.freeze_timer == freeze and marked.size() == 1 and is_instance_valid(marked[0]), "pause holds freezes and the execution animation")
 	_press(KEY_ESCAPE)
-	_ready_ultimate(3, false)
-	_press(KEY_4)
-	await _frames(2)
-	_expect(is_equal_approx(far.health, 1000.0 - Rules.MAGE_NOVA_DAMAGE), "the shared cooldown blocks the next ultimate")
-	await _frames(181)
-	_expect(far.freeze_timer == 0.0, "enemies thaw after three seconds of simulation")
-	_ready_ultimate(3)
-	_press(KEY_4)
-	await _frames(2)
-	_expect(is_equal_approx(far.health, 500.0 - Rules.MAGE_NOVA_DAMAGE) and is_equal_approx(near.health, far.health),
-		"Thunder Judgment removes exactly half of maximum health from every enemy")
-	await _snapshot("thunder")
+	await _frames(48)
+	if not marked.is_empty():
+		_expect(not is_instance_valid(marked[0]), "Soul Reap finishes its marked target after the animation")
 	await _clear_enemies()
-	near = _enemy(Vector3(-3, 0, -12))
-	far = _enemy(Vector3(16, 0, -19))
+	_enemy(Vector3(0, 0, -11), true)
 	await _frames(54)
-	game.ultimates.shared_cooldown = 0.0
-	_ready_ultimate(0)
-	_press(KEY_1)
-	await _frames(18)
-	_expect(is_equal_approx(near.health, 1000.0) and game.ultimates.get_child_count() == Rules.MAGE_METEOR_COUNT,
-		"Fire's key queues five visible meteor telegraphs before impact damage")
-	await _snapshot("meteors")
-	await _frames(11)
-	await _snapshot("meteor_fall")
-	await _frames(6)
-	await _snapshot("meteor_impact")
-	await _frames(40)
-	_expect(near.health < 1000.0 and far.health < 1000.0, "the meteors strike separate areas")
-	await _clear_enemies()
-	var guardian := _enemy(Vector3(4, 0, -12), true)
-	await _frames(53)
-	_ready_ultimate(4)
-	_press(KEY_5)
-	await _frames(17)
-	_expect(guardian.executing and guardian.health == 1000.0, "Soul Reap holds its random target for the execution animation")
-	await _snapshot("soul_reap")
-	await _frames(32)
-	_expect(not is_instance_valid(guardian), "Soul Reap fully kills its guardian target after the animation")
+	for mage in game.team:
+		game.ultimates.cooldowns[mage] = 0.0
+	_press(KEY_Q)
+	await _frames(2)
+	_expect(game.team.all(func(mage: int) -> bool: return game.ultimates.remaining(mage) > 50.0),
+		"all four ultimates can spend their independent charges on the same tick")
 
-func _test_arcane() -> void:
-	game.player.position = Vector3(0, 0.04, 8.15)
+func _test_next_visit() -> void:
+	_go(Hall.SPAWN)
+	await _frames(5)
+	_expect(game.visit == null and game.party == null and game.team == [1], "leaving the arena disbands the recruited formation")
+	await _buy_mage(2)
+	_press(KEY_F)
+	_go(Region.arena_center(0))
 	await _frames(4)
-	_press(KEY_TAB)
-	_press(KEY_4)
-	_press(KEY_3)
-	_press(KEY_6)
-	game.player.position = Region.arena_center(2) + Vector3.UP * 0.04
-	await _frames(3)
-	_expect(game.spellbook.has_spell(9) and not game.spellbook.has_spell(10), "changing the party swaps the next visit's starters")
+	_expect(game.team == [2] and game.spellbook.has_spell(9), "the next visit begins with only the new hall selection")
 	game.spellbook.set_party_level(9)
-	var field := game.spellbook.spells[-1]
-	_expect(is_equal_approx(game.spellbook.combat_stats(field).size, 3.8 * 1.09), "Arcane increases the field's actual radius")
+	var stats := game.spellbook.combat_stats(game.spellbook.spells[0])
+	_expect(is_equal_approx(stats.size, 3.8 * 1.09), "Arcane's own aura scales the actual field radius")
 	game.spellbook.loadout([])
 	await _clear_enemies()
-	var regular := _enemy(Vector3(9, 0, -18))
-	var boss := _enemy(Vector3(-9, 0, -18), true)
-	await _frames(53)
-	var anchor := game.player.position + Vector3.FORWARD * 9.0
-	var before := regular.position.distance_to(anchor)
-	var boss_before := boss.position
-	_ready_ultimate(2)
+	var enemy := _enemy(Vector3(9, 0, -18))
+	await _frames(55)
+	var before := enemy.position
+	game.ultimates.cooldowns[2] = 0.0
 	_press(KEY_3)
-	await _frames(43)
-	_expect(regular.position.distance_to(anchor) < before - 3.0 and boss.position == boss_before, "the vortex pulls regular enemies and the guardian holds its ground")
-	await _snapshot("gravity_well")
-	game.player.position = Vector3(0, 0.04, 8.15)
-	await _frames(5)
-	_expect(game.visit == null and get_node_count_in_group("vortices") == 0, "leaving the arena removes the vortex and combat state")
+	await _frames(45)
+	_expect(enemy.position.distance_to(before) > 3.0, "Arcane's ultimate still pulls enemies toward its vortex")
+	await _snapshot("party_vortex")
+	var legacy_path := "user://legacy_mage_%d.cfg" % Time.get_ticks_usec()
+	var legacy := ConfigFile.new()
+	legacy.set_value("arenas", "open", 3)
+	legacy.set_value("mages", "team", PackedStringArray(["frost", "fire"]))
+	legacy.set_value("mages", "dark_unlocked", true)
+	legacy.save(legacy_path)
+	var saved := Campaign.new()
+	saved.progress_path = legacy_path
+	saved._load_progress()
+	_expect(saved.team == [1] and saved._mage_unlocked(4) and saved._mage_unlocked(2), "legacy rosters keep earned mages and migrate the former leader")
+	saved.free()
+	DirAccess.remove_absolute(legacy_path)
 
 func _enemy(offset: Vector3, boss := false) -> Enemy:
 	var enemy := game._spawn_enemy(game.player.position + offset, 0.0, boss)
@@ -182,10 +230,9 @@ func _clear_enemies() -> void:
 			node.queue_free()
 	await _frames(2)
 
-func _ready_ultimate(index: int, clear_shared := true) -> void:
-	game.ultimates.cooldowns[index] = 0.0
-	if clear_shared:
-		game.ultimates.shared_cooldown = 0.0
+func _go(at: Vector3) -> void:
+	game.player.position = at + Vector3.UP * 0.04
+	game.player.velocity = Vector3.ZERO
 
 func _press(key: Key) -> void:
 	var event := InputEventKey.new()
@@ -205,7 +252,7 @@ func _frames(count: int) -> void:
 func _snapshot(label: String) -> void:
 	if capture:
 		await RenderingServer.frame_post_draw
-		root.get_texture().get_image().save_png("res://.testdata/mage_%s.png" % label)
+		root.get_texture().get_image().save_png("res://.testdata/formation_%s.png" % label)
 
 func _expect(condition: bool, message: String) -> void:
 	if not condition:

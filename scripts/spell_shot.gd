@@ -5,6 +5,8 @@ const Enemy = preload("res://scripts/enemy.gd")
 const Vfx = preload("res://scripts/vfx/spell_vfx.gd")
 const Visual = preload("res://scripts/vfx/spell_visual.gd")
 
+signal landed(enemy: Enemy)
+
 var spell: Dictionary
 var stats: Dictionary
 var direction: Vector3
@@ -101,6 +103,7 @@ func _travel(motion: Vector3) -> void:
 			if piercing:
 				_impact(collision.get_position(), true)
 			cast_damage(enemy, stats, shooter.global_position)
+			landed.emit(enemy)
 		if piercing:
 			add_collision_exception_with(enemy)
 			motion = collision.get_remainder()
@@ -157,3 +160,4 @@ func _explode() -> void:
 	for enemy: Enemy in get_tree().get_nodes_in_group("enemies"):
 		if can_hit(enemy) and not hit.has(enemy.get_instance_id()) and global_position.distance_squared_to(aim_point(enemy)) <= blast * blast:
 			cast_damage(enemy, stats, shooter.global_position)
+			landed.emit(enemy)

@@ -14,36 +14,42 @@ var world: Region
 var room: int
 var vfx: Vfx
 var cooldowns: Dictionary = {}
-var shared_cooldown := 0.0
+var casters: Dictionary = {}
 
-func prepare(team: Array[int]) -> void:
-	for index in team:
-		cooldowns[index] = Rules.MAGE_ULTIMATE_WARMUP
+func add_mage(index: int, caster: Node3D) -> void:
+	cooldowns[index] = Rules.MAGE_ULTIMATE_WARMUP
+	casters[index] = caster
 
 func step(delta: float) -> void:
-	shared_cooldown = maxf(0.0, shared_cooldown - delta)
 	for index in cooldowns:
 		cooldowns[index] = maxf(0.0, cooldowns[index] - delta)
 
 func remaining(index: int) -> float:
-	return maxf(cooldowns.get(index, 0.0), shared_cooldown)
+	return cooldowns.get(index, 0.0)
 
 func cast(index: int) -> bool:
-	if not cooldowns.has(index) or remaining(index) > 0.0:
-		return false
+	return cast_many([index]) > 0
+
+func cast_many(indices: Array[int]) -> int:
 	var enemies := _living_enemies()
 	if enemies.is_empty():
-		return false
-	var color: Color = Rules.MAGES[index].color
-	match index:
-		0: _meteor_shower(enemies, color)
-		1: _frost_nova(enemies)
-		2: _gravity_well()
-		3: _thunder_judgment(enemies, color)
-		4: _soul_reap(enemies.pick_random(), color)
-	cooldowns[index] = Rules.MAGES[index].cooldown
-	shared_cooldown = Rules.MAGE_SHARED_COOLDOWN
-	return true
+		return 0
+	var count := 0
+	# Resolve the mark before global damage so it gets its full animation.
+	for index in [4, 0, 2, 1, 3]:
+		if index not in indices or not cooldowns.has(index) or remaining(index) > 0.0:
+			continue
+		var color: Color = Rules.MAGES[index].color
+		var origin: Vector3 = casters[index].global_position
+		match index:
+			0: _meteor_shower(enemies, color, origin)
+			1: _frost_nova(enemies, origin)
+			2: _gravity_well(origin)
+			3: _thunder_judgment(enemies, color)
+			4: _soul_reap(enemies.pick_random(), color)
+		cooldowns[index] = Rules.MAGES[index].cooldown
+		count += 1
+	return count
 
 func _living_enemies() -> Array[Enemy]:
 	var enemies: Array[Enemy] = []
@@ -52,8 +58,7 @@ func _living_enemies() -> Array[Enemy]:
 			enemies.append(enemy)
 	return enemies
 
-func _meteor_shower(enemies: Array[Enemy], color: Color) -> void:
-	var origin := player.global_position
+func _meteor_shower(enemies: Array[Enemy], color: Color, origin: Vector3) -> void:
 	var centers: Array[Vector3] = []
 	var candidates: Array[Enemy] = enemies.duplicate()
 	for index in Rules.MAGE_METEOR_COUNT:
@@ -99,17 +104,17 @@ func _meteor(at: Vector3, delay: float, color: Color) -> void:
 		marker.queue_free()
 	)
 
-func _frost_nova(enemies: Array[Enemy]) -> void:
-	var at := _ground(player.global_position)
+func _frost_nova(enemies: Array[Enemy], origin: Vector3) -> void:
+	var at := _ground(origin)
 	var radius := 13.0
 	for enemy in enemies:
 		radius = maxf(radius, _ground(enemy.global_position).distance_to(at) + 3.0)
 		enemy.freeze(Rules.MAGE_NOVA_FREEZE)
-		enemy.take_damage(Rules.MAGE_NOVA_DAMAGE)
+		enemy.take_damage(Rules.MAGE_NOVA_DAMAGE, false, -1, true)
 	vfx.frost_nova(at, radius)
 
-func _gravity_well() -> void:
-	var here := _ground(player.global_position)
+func _gravity_well(origin: Vector3) -> void:
+	var here := _ground(origin)
 	var ahead := here - player.global_basis.z * 9.0
 	var center := _ground(world.room_center(room))
 	if not world.has_spawn_clearance(room, ahead, 5.0):
@@ -130,7 +135,7 @@ func _thunder_judgment(enemies: Array[Enemy], color: Color) -> void:
 	var points: Array[Vector3] = []
 	for enemy in enemies:
 		points.append(Shot.aim_point(enemy))
-		enemy.take_damage(enemy.max_health * Rules.MAGE_THUNDER_FRACTION)
+		enemy.take_damage(enemy.max_health * Rules.MAGE_THUNDER_FRACTION, false, -1, true)
 	vfx.thunderstorm(points, color)
 
 func _soul_reap(enemy: Enemy, color: Color) -> void:
@@ -161,7 +166,10 @@ func _soul_reap(enemy: Enemy, color: Color) -> void:
 		vfx.impact("arcane_bolt", point, 3.3)
 		if is_instance_valid(enemy) and not enemy.defeated:
 			enemy.executing = false
-			enemy.take_damage(enemy.health)
+			if enemy.health > 0.0:
+				enemy.take_damage(enemy.health)
+			else:
+				enemy.defeat()
 		sigil.queue_free()
 	)
 
