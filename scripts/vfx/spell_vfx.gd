@@ -1,12 +1,14 @@
 extends Node3D
 
 const Visual = preload("res://scripts/vfx/spell_visual.gd")
+const Art = preload("res://scripts/mage_art.gd")
 const ParticleShader = preload("res://scripts/vfx/spell_particle.gdshader")
 
 enum Shape { DIAMOND, STAR, PETAL, SHARD, SNOW, STREAK, RUNE, LEAF }
 
 const PROFILES := {
 	"zap": [Color("ffc043"), [Shape.STREAK, Shape.STAR, Shape.DIAMOND]],
+	"lightning_bolt": [Color("ffe58b"), [Shape.STREAK, Shape.STAR, Shape.DIAMOND]],
 	"fireball": [Color("ff7422"), [Shape.PETAL, Shape.SHARD, Shape.STAR], Color("494052")],
 	"arcane_missile": [Color("f054c7"), [Shape.STAR, Shape.RUNE, Shape.DIAMOND]],
 	"frost_bolt": [Color("279eea"), [Shape.SHARD, Shape.SNOW, Shape.STAR], Color("b4d8f2")],
@@ -180,6 +182,61 @@ func field_pulse(at: Vector3, radius: float) -> void:
 		var point := at + direction * radius * rng.randf_range(0.52, 0.93)
 		_emit(point, Vector3.UP * rng.randf_range(1.5, 2.5) + direction * 0.23,
 			color.lightened(0.32), Shape.RUNE if index % 2 == 0 else Shape.DIAMOND, 0.22, 0.38)
+
+func frost_nova(at: Vector3, radius: float) -> void:
+	_wave(at, Color("7fddff"), radius, 0.80, 2)
+	_wave(at + Vector3.UP * 0.07, Color("e2faff"), radius * 0.86, 0.66, 1, 0.8)
+	for index in 40:
+		var outward := Vector3.RIGHT.rotated(Vector3.UP, TAU * index / 40.0)
+		_emit(at + outward * 1.6, outward * rng.randf_range(15.0, 46.0) + Vector3.UP * 2.4,
+			Color("d1f4ff"), Shape.SHARD if index % 2 else Shape.SNOW, rng.randf_range(0.28, 0.70), 0.64, 2.1)
+
+func lightning(start: Vector3, end: Vector3, color: Color, width := 0.13) -> void:
+	_lightning_mesh([start], [end], color, width, 0.22)
+
+func thunderstorm(points: Array[Vector3], color: Color) -> void:
+	var starts: Array[Vector3] = []
+	for point in points:
+		starts.append(point + Vector3(rng.randf_range(-3.0, 3.0), 13.0, rng.randf_range(-3.0, 3.0)))
+	_lightning_mesh(starts, points, color, 0.22, 0.36)
+	for index in mini(points.size(), 24):
+		var point := points[index]
+		for spark in 4:
+			_emit(point, _random_direction() * rng.randf_range(3.0, 12.0), color, Shape.STREAK, 0.28, 0.30, 3.0)
+
+func _lightning_mesh(starts: Array[Vector3], ends: Array[Vector3], color: Color, width: float, duration: float) -> void:
+	var mesh := ImmediateMesh.new()
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for index in ends.size():
+		var start := starts[index]
+		var end := ends[index]
+		var amplitude := clampf(start.distance_to(end) * 0.15, 0.25, 1.5)
+		var previous := start
+		for step in range(1, 8):
+			var progress := step / 7.0
+			var next := start.lerp(end, progress) + _random_direction() * amplitude * sin(progress * PI)
+			_bolt_strip(mesh, previous, next, width)
+			if step == 5:
+				_bolt_strip(mesh, next, next.lerp(end, 0.72) + _random_direction() * amplitude, width * 0.42)
+			previous = next
+	mesh.surface_end()
+	var paint := Art.material(color.lightened(0.48), true).duplicate() as StandardMaterial3D
+	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var bolt := Visual.place(self, mesh, paint)
+	# The endpoints are already in world coordinates.
+	bolt.global_position = Vector3.ZERO
+	var tween := bolt.create_tween()
+	tween.tween_property(paint, "albedo_color:a", 0.0, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_callback(bolt.queue_free)
+
+func _bolt_strip(mesh: ImmediateMesh, start: Vector3, end: Vector3, width: float) -> void:
+	var along := (end - start).normalized()
+	var across := along.cross(Vector3.FORWARD if absf(along.y) > 0.9 else Vector3.UP).normalized()
+	for axis in [across, along.cross(across)]:
+		var offset: Vector3 = axis * width * 0.5
+		for point in [start - offset, end - offset, end + offset, start - offset, end + offset, start + offset]:
+			mesh.surface_add_vertex(point)
 
 func _wave(at: Vector3, color: Color, radius: float, duration: float, style := 1, strength := 1.0) -> void:
 	var material := Visual.paint(Visual.SigilShader)

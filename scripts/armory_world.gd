@@ -117,7 +117,7 @@ func _build_armory() -> void:
 	for side in [-1, 1]:
 		_shelf(Vector3(9 * side, 0, -12.4), side)
 		_shelf(Vector3(5 * side, 0, -12.4), side)
-	for index in Rules.WEAPONS.size():
+	for index in PAD_POSITIONS.size():
 		_build_pad(index)
 
 func _build_avenue() -> void:

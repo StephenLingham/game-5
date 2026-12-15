@@ -8,6 +8,32 @@ const CRYSTAL_KINDS := ["crystal_green", "crystal_blue", "crystal_violet", "crys
 const CRYSTAL_COLORS := [Color("a7ef64"), Color("80e4ff"), Color("e1afff"), Color("ffc170")]
 const MAX_WEAPONS := 4
 const MAX_WEAPON_LEVEL := 10
+const MAX_TEAM_SIZE := 4
+const MAGES := [
+	{"id": "fire", "name": "Fire Mage", "weapon": 1, "color": Color("ffa276"), "unlock": "Available from the start",
+		"passive": "+1% team spell damage per level", "ultimate": "Meteor Shower", "effect": "Five meteors deal heavy area damage", "cooldown": 58.0},
+	{"id": "frost", "name": "Frost Mage", "weapon": 3, "color": Color("9aeaff"), "unlock": "Clear Verdant Ruins",
+		"passive": "+1% team attack speed per level", "ultimate": "Frost Nova", "effect": "Damages and freezes every enemy for 3s", "cooldown": 55.0},
+	{"id": "arcane", "name": "Arcane Mage", "weapon": 9, "color": Color("eea8f9"), "unlock": "Clear Azure Basin",
+		"passive": "+1% team spell size per level", "ultimate": "Gravity Well", "effect": "Pulls nearby enemies into a vortex", "cooldown": 52.0},
+	{"id": "lightning", "name": "Lightning Mage", "weapon": 10, "color": Color("fbe188"), "unlock": "Clear Amethyst Court",
+		"passive": "+1 Lightning Bolt projectile every 3 levels", "ultimate": "Thunder Judgment", "effect": "Hits every enemy for 50% of max HP", "cooldown": 76.0},
+	{"id": "dark", "name": "Dark Mage", "weapon": 4, "color": Color("c0a0ff"), "unlock": "Defeat the Cinder Sovereign",
+		"passive": "+1 Spinning Orbs bounce every 3 levels", "ultimate": "Soul Reap", "effect": "Marks and executes one random enemy", "cooldown": 60.0},
+]
+const MAGE_ULTIMATE_WARMUP := 24.0
+const MAGE_SHARED_COOLDOWN := 12.0
+const MAGE_PASSIVE_PER_LEVEL := 0.01
+const MAGE_EXTRA_EVERY_LEVELS := 3
+const MAGE_METEOR_COUNT := 5
+const MAGE_METEOR_RADIUS := 7.6
+const MAGE_METEOR_DAMAGE := 210.0
+const MAGE_NOVA_DAMAGE := 34.0
+const MAGE_NOVA_FREEZE := 3.0
+const MAGE_VORTEX_RADIUS := 34.0
+const MAGE_THUNDER_FRACTION := 0.50
+const MAGE_REAP_DELAY := 0.72
+const MAGE_ORB_BOUNCE_DAMAGE := 0.46
 const UPGRADE_RARITIES := [
 	{"name": "Common", "color": Color("ffffff"), "weight": 55, "boost": 1.00, "extra_units": 0},
 	{"name": "Uncommon", "color": Color("a5ef8e"), "weight": 27, "boost": 1.20, "extra_units": 0},
@@ -42,12 +68,14 @@ const WEAPONS := [
 		"stats": {"damage": [45.0, 16.0], "crit": [0.06, 0.13], "rate": [0.77, 0.20], "push": [12.0, 3.3]}},
 	{"id": "arcane_field", "name": "Arcane Field", "description": "A circle of repeating damage", "color": Color("eea8f9"), "cost": 16, "currency": 2,
 		"stats": {"damage": [24.0, 9.0], "crit": [0.08, 0.12], "rate": [1.6, 0.36], "size": [3.8, 0.72]}},
+	{"id": "lightning_bolt", "name": "Lightning Bolt", "description": "Calls lightning down on separate enemies", "color": Color("fbe188"), "cost": 0, "currency": 3, "range": 25.0,
+		"stats": {"damage": [46.0, 12.0], "crit": [0.10, 0.10], "rate": [0.80, 0.18], "count": [1, 1]}},
 ]
 const ARENAS := [
-	{"name": "Verdant Ruins", "boss": "Moss Sentinel", "currency": 0, "health": 46.0, "boss_health": 2040.0, "wave_bonus": 0, "cap_bonus": 0, "speed": 4.5, "contact": 9.0, "ground": Color("8ac6a0"), "stone": Color("e0d8a9"), "accent": Color("a7ef64"), "sky": Color("71cfc5")},
-	{"name": "Azure Basin", "boss": "Basin Keeper", "currency": 1, "health": 82.0, "boss_health": 2600.0, "wave_bonus": 1, "cap_bonus": 4, "speed": 5.0, "contact": 12.0, "ground": Color("92ccde"), "stone": Color("d7e4ed"), "accent": Color("80e4ff"), "sky": Color("73bbef")},
-	{"name": "Amethyst Court", "boss": "Amethyst Regent", "currency": 2, "health": 112.0, "boss_health": 3560.0, "wave_bonus": 2, "cap_bonus": 8, "speed": 5.3, "contact": 13.0, "ground": Color("bba8db"), "stone": Color("e8d7e8"), "accent": Color("e1afff"), "sky": Color("a9a4ec")},
-	{"name": "Cinder Vault", "boss": "Cinder Sovereign", "currency": 3, "health": 140.0, "boss_health": 5100.0, "wave_bonus": 3, "cap_bonus": 12, "speed": 5.6, "contact": 14.0, "ground": Color("e7af89"), "stone": Color("ffe0ae"), "accent": Color("ffc170"), "sky": Color("eca87f")},
+	{"name": "Verdant Ruins", "boss": "Moss Sentinel", "currency": 0, "health": 46.0, "boss_health": 2600.0, "wave_bonus": 0, "cap_bonus": 0, "speed": 4.5, "contact": 9.0, "ground": Color("8ac6a0"), "stone": Color("e0d8a9"), "accent": Color("a7ef64"), "sky": Color("71cfc5")},
+	{"name": "Azure Basin", "boss": "Basin Keeper", "currency": 1, "health": 91.0, "boss_health": 3750.0, "wave_bonus": 1, "cap_bonus": 4, "speed": 5.0, "contact": 12.0, "ground": Color("92ccde"), "stone": Color("d7e4ed"), "accent": Color("80e4ff"), "sky": Color("73bbef")},
+	{"name": "Amethyst Court", "boss": "Amethyst Regent", "currency": 2, "health": 126.0, "boss_health": 4800.0, "wave_bonus": 2, "cap_bonus": 8, "speed": 5.3, "contact": 13.0, "ground": Color("bba8db"), "stone": Color("e8d7e8"), "accent": Color("e1afff"), "sky": Color("a9a4ec")},
+	{"name": "Cinder Vault", "boss": "Cinder Sovereign", "currency": 3, "health": 157.0, "boss_health": 7100.0, "wave_bonus": 3, "cap_bonus": 12, "speed": 5.6, "contact": 14.0, "ground": Color("e7af89"), "stone": Color("ffe0ae"), "accent": Color("ffc170"), "sky": Color("eca87f")},
 ]
 const CAMPAIGN_ARENA_HALF := 33.0
 const CAMPAIGN_DURATION := 120.0
@@ -56,30 +84,30 @@ const CAMPAIGN_FINALE_TIME := CAMPAIGN_DURATION - CAMPAIGN_FINALE_DURATION
 const CAMPAIGN_BUILDUP_PHASES := 3
 const CAMPAIGN_FINALE_WAVE_BONUS := 3
 const CAMPAIGN_FINALE_CAP_BONUS := 8
-const CAMPAIGN_FINALE_INTERVAL_SCALE := 0.72
+const CAMPAIGN_FINALE_INTERVAL_SCALE := 0.81
 const CAMPAIGN_FINALE_RUNNERS := 3
 const CAMPAIGN_GUARDIAN_FIRST_SLAM := 3.6
 const CAMPAIGN_GUARDIAN_SPAWN_FRACTIONS := [1.0, 1.0, 0.73, 1.0]
 const CAMPAIGN_GUARDIAN_SLAMS := [
 	{"radius": 10.2, "windup": 0.95, "recovery": 1.40, "damage": 30.0},
-	{"radius": 10.6, "windup": 0.95, "recovery": 1.37, "damage": 31.0},
-	{"radius": 11.0, "windup": 0.90, "recovery": 1.31, "damage": 33.0},
-	{"radius": 11.7, "windup": 0.86, "recovery": 1.22, "damage": 36.0},
+	{"radius": 10.6, "windup": 0.95, "recovery": 1.30, "damage": 31.0},
+	{"radius": 11.0, "windup": 0.90, "recovery": 1.19, "damage": 33.0},
+	{"radius": 11.7, "windup": 0.86, "recovery": 1.08, "damage": 36.0},
 ]
 const CAMPAIGN_WAVES := [4, 5, 6, 7, 8]
 const CAMPAIGN_WAVE_INTERVALS := [4.8, 4.15, 3.6, 3.05, 2.55]
 const CAMPAIGN_WAVE_CAPS := [15, 23, 32, 42, 56]
 const CAMPAIGN_VERDANT_CAPS := [15, 23, 28, 40, 47]
 const CAMPAIGN_HEALTH_SCALE := [
-	[1.0, 1.26, 1.65, 4.30, 6.00],
-	[1.0, 1.36, 1.78, 2.65, 3.45],
-	[1.0, 1.36, 1.78, 2.65, 3.45],
-	[1.0, 1.36, 1.78, 2.85, 3.55],
+	[1.0, 1.26, 1.65, 4.55, 6.40],
+	[1.0, 1.36, 1.78, 3.30, 4.50],
+	[1.0, 1.36, 1.78, 3.35, 4.55],
+	[1.0, 1.36, 1.78, 3.45, 4.65],
 ]
 const CAMPAIGN_FINALES := [
 	[
 		{"count": 14, "interval": 1.55, "cap": 55, "runners": 6, "runner_speed": 10.7, "contact": 13.0, "runner_contact": 17.0},
-		{"count": 18, "interval": 1.20, "cap": 69, "runners": 8, "runner_speed": 11.2, "contact": 14.0, "runner_contact": 19.0},
+		{"count": 18, "interval": 1.20, "cap": 69, "runners": 8, "runner_speed": 11.45, "contact": 14.0, "runner_contact": 19.0},
 	],
 	[
 		{"count": 15, "interval": 1.52, "cap": 60, "runners": 6, "runner_speed": 10.85, "contact": 14.0, "runner_contact": 18.0},
@@ -98,17 +126,19 @@ const CAMPAIGN_SPEED_STEP := 0.30
 const CAMPAIGN_RUNNER_CHANCE := [0.0, 0.12, 0.22, 0.30, 0.44]
 const CAMPAIGN_VERDANT_RUNNER_FACTOR := 0.60
 const CAMPAIGN_RUNNER_SPEED := 2.40
-const CAMPAIGN_REGEN := [0.85, 0.68, 0.52, 0.34, 0.20]
+const CAMPAIGN_BROKEN_RALLY_SLOWDOWN := 0.95
+const CAMPAIGN_REGEN := [0.85, 0.68, 0.52, 0.28, 0.14]
 const CAMPAIGN_XP_FOR_LEVEL := 24
 const CAMPAIGN_XP_LEVEL_STEP := 2
 const CAMPAIGN_XP_LEVEL_CAP := 54
+const CAMPAIGN_XP_PER_TEAMMATE := 8
 const CAMPAIGN_XP_PER_KILL := 12
 const CAMPAIGN_XP_PER_GUARDIAN := 72
 const CAMPAIGN_CRYSTAL_TARGET_KILLS := [60, 90, 108, 120]
 const CAMPAIGN_GUARDIAN_CRYSTAL_SHARE := 0.20
 const CAMPAIGN_CRYSTAL_SWEEP_TIME := 1.18
 const CAMPAIGN_LEVEL_HEAL := 4.0
-const CAMPAIGN_MAX_RANK_XP := 84
+const CAMPAIGN_MAX_RANK_XP := 120
 const CAMPAIGN_MAX_RANK_HEAL := 6.0
 const CAMPAIGN_PICKUP_RADIUS := 3.5
 const CAMPAIGN_XP_LIFETIME := 42.0

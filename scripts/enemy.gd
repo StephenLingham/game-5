@@ -28,6 +28,7 @@ var slow_fraction := 0.0
 var campaign_style := false
 var campaign_runner := false
 var defeated := false
+var executing := false
 var vortex_hold_timer := 0.0
 var vortex_hold_point := Vector3.ZERO
 var vortex_source: Node3D
@@ -221,7 +222,7 @@ func _advance_emergence(delta: float) -> void:
 		collision_mask = 1 | 2
 
 func _physics_process(delta: float) -> void:
-	if not is_instance_valid(target):
+	if executing or defeated or not is_instance_valid(target):
 		return
 	touch_cooldown = maxf(0.0, touch_cooldown - delta)
 	freeze_timer = maxf(0.0, freeze_timer - delta)
@@ -242,6 +243,9 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector3.ZERO
 		return
 	if freeze_timer > 0.0:
+		if campaign_style:
+			velocity = Vector3.ZERO
+			return
 		velocity.x = 0.0
 		velocity.z = 0.0
 		velocity.y -= 22.0 * delta
@@ -268,7 +272,7 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 func take_damage(amount: float, is_crit := false, attack_id := -1) -> void:
-	if defeated or amount <= 0.0:
+	if defeated or executing or amount <= 0.0:
 		return
 	# Count health removed, excluding overkill, for every damage source.
 	damage_dealt.emit(minf(amount, maxf(0.0, health)), amount)
@@ -317,7 +321,7 @@ func defeat(attack_id := -1, damage_amount := 0.0) -> void:
 	queue_free()
 
 func apply_knockback(origin: Vector3, force: float) -> void:
-	if emerging:
+	if emerging or executing or (campaign_style and freeze_timer > 0.0):
 		return
 	var direction := global_position - origin
 	direction.y = 0.0
@@ -341,7 +345,7 @@ func slow(fraction: float, duration: float) -> void:
 	slow_timer = maxf(slow_timer, duration)
 
 func pull_toward(point: Vector3, force: float, delta: float, source: Node3D = null) -> void:
-	if defeated or emerging:
+	if defeated or emerging or executing or (campaign_style and freeze_timer > 0.0):
 		return
 	var body_center := global_position + Vector3.UP * 0.68 * scale.y
 	var offset := point - body_center

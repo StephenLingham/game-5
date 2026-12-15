@@ -13,6 +13,8 @@ var bought := false
 var green_unlocks := -1
 var unlocked_ids := PackedStringArray()
 var starter_id := ""
+var team_ids := PackedStringArray()
+var use_ultimates := true
 var lowest := 100.0
 var peak := 0
 var next_report := 30
@@ -35,6 +37,10 @@ func _initialize() -> void:
 			unlocked_ids = arg.get_slice("=", 1).split(",", false)
 		elif arg.begins_with("--starter="):
 			starter_id = arg.get_slice("=", 1)
+		elif arg.begins_with("--team="):
+			team_ids = arg.get_slice("=", 1).split(",", false)
+		elif arg == "--no-ultimates":
+			use_ultimates = false
 		elif arg == "--capture":
 			capture = true
 	_run.call_deferred()
@@ -45,6 +51,8 @@ func _run() -> void:
 	game.progress_path = "user://spellgarden_playtest_%d_%d_%d.cfg" % [stage, random_seed, Time.get_ticks_usec()]
 	var progress := ConfigFile.new()
 	progress.set_value("arenas", "open", stage + 1)
+	progress.set_value("mages", "team", team_ids)
+	progress.set_value("mages", "dark_unlocked", "dark" in team_ids)
 	progress.save(game.progress_path)
 	root.add_child(game)
 	current_scene = game
@@ -70,7 +78,8 @@ func _run() -> void:
 		game.spellbook.loadout([starter])
 		game.player.set_weapon_color(Rules.WEAPONS[starter].color)
 		game.hud.set_weapons(game.spellbook.spells)
-	print("Arena %d / seed %d / %s / %s" % [stage + 1, random_seed, mode, game.spellbook.spells[0].data.name])
+	var starters := game.spellbook.spells.map(func(spell: Dictionary) -> String: return spell.data.name)
+	print("Arena %d / seed %d / %s / %s" % [stage + 1, random_seed, mode, ", ".join(starters)])
 	for tick in 60 * (int(Rules.CAMPAIGN_DURATION) + 5):
 		if game.menu == Campaign.Menu.RESULTS or game.visit == null:
 			break
@@ -83,6 +92,8 @@ func _run() -> void:
 		if tick % 12 == 0 and game.menu == Campaign.Menu.CLOSED:
 			peak = maxi(peak, get_node_count_in_group("enemies"))
 			_drive()
+			if use_ultimates:
+				_cast_ultimate()
 		if game.elapsed + 0.01 >= next_report:
 			_report()
 			next_report += 30
@@ -95,6 +106,33 @@ func _run() -> void:
 	print("RESULT %s | peak %d | low %.1f | guardian %s | ranks %s" % [result, peak, lowest, game.boss_defeated, ranks])
 	DirAccess.remove_absolute(game.progress_path)
 	quit(0 if game.menu == Campaign.Menu.RESULTS else 1)
+
+func _cast_ultimate() -> void:
+	var enemies := get_nodes_in_group("enemies")
+	var near := 0
+	for enemy in enemies:
+		if enemy.position.distance_squared_to(game.player.position) < 12.0 ** 2:
+			near += 1
+	var finale := game.elapsed >= Rules.CAMPAIGN_FINALE_TIME
+	for index in [3, 0, 4, 1, 2]:
+		if index not in game.team or game.ultimates.remaining(index) > 0.0:
+			continue
+		if index in [3, 4] and not finale:
+			continue
+		if not finale and (enemies.size() < 8 or game.elapsed + Rules.MAGES[index].cooldown > 111.0):
+			continue
+		if finale and enemies.size() < 10 and (index != 4 or not is_instance_valid(game.guardian)):
+			continue
+		if index in [1, 2] and near < 6:
+			continue
+		if index == 4 and enemies.size() > 9:
+			continue
+		var event := InputEventKey.new()
+		event.physical_keycode = KEY_1 + index
+		event.pressed = true
+		game._input(event)
+		print("  %.2fs | %s" % [game.elapsed, Rules.MAGES[index].ultimate])
+		break
 
 func _choose_upgrade() -> void:
 	var index := 0

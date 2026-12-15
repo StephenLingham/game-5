@@ -9,22 +9,27 @@ const Boss = preload("res://scripts/boss.gd")
 const Pickup = preload("res://scripts/pickup.gd")
 const Spellbook = preload("res://scripts/spellbook.gd")
 const Art = preload("res://scripts/mage_art.gd")
+const Ultimates = preload("res://scripts/mage_ultimates.gd")
 const ARMORY := -1
 const GROUNDS := -2
 const LAYOUT_LAB := -3
 
-enum Menu { CLOSED, LEVEL_UP, PAUSE, RESULTS, RESET, CLEARING, EXITED }
+enum Menu { CLOSED, LEVEL_UP, PAUSE, RESULTS, RESET, CLEARING, EXITED, TEAM }
 
 var progress_path := "user://armory_progress.cfg"
 var balances: Array[int] = [0, 0, 0, 0]
 var costs_remaining: Array[int] = []
 var open_arenas := 1
+var team: Array[int] = [0]
+var dark_unlocked := false
 
 var world: Region
 var player: Player
 var hud: HUD
 var visit: Node3D
 var spellbook: Spellbook
+var ultimates: Ultimates
+var requested_ultimate := -1
 var arena := ARMORY
 var arena_room := -1
 var menu := Menu.CLOSED
@@ -45,6 +50,8 @@ var boss_spawned := false
 var boss_defeated := false
 var slam_clock := 0.0
 var slam_warning: Node3D
+var slam_charge: Node3D
+var guardian: Enemy
 var won := false
 var pending_offers: Array[Dictionary] = []
 var shop_can_reroll := false
@@ -63,6 +70,7 @@ func _ready() -> void:
 	_load_progress()
 	hud = HUD.new()
 	add_child(hud)
+	hud.team_requested.connect(_show_team)
 	_build_world()
 
 func _build_world() -> void:
@@ -82,8 +90,9 @@ func _build_world() -> void:
 	purse_label.position.y = 2.64
 	purse_label.hide()
 	player.add_child(purse_label)
-	for index in costs_remaining.size():
+	for index in Region.PAD_POSITIONS.size():
 		_refresh_pad(index)
+	player.set_mage_color(Rules.MAGES[team[0]].color)
 	hud.set_balances(balances)
 	_show_location()
 
@@ -119,9 +128,9 @@ func _physics_process(delta: float) -> void:
 			_begin_visit()
 		_show_location()
 		if visit != null:
-			var starter: Dictionary = spellbook.spells[0].data
-			var intro := "Practice" if world.is_lab_room(arena_room) else "Starting spell"
-			hud.flash("%s  ·  %s" % [intro, starter.name], starter.color)
+			var leader: Dictionary = Rules.MAGES[team[0]]
+			var title: String = "Practice  ·  %s" % leader.name if world.is_lab_room(arena_room) else Rules.ARENAS[arena].name
+			hud.flash(title, leader.color)
 		elif was_fighting and not was_practice:
 			hud.flash("Left the arena. Collected crystals are saved.")
 	if arena == ARMORY:
@@ -132,15 +141,25 @@ func _physics_process(delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
-	if event.is_action_pressed("ui_cancel") or event.physical_keycode == KEY_P:
+	var key: Key = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+	if key == KEY_TAB and (menu == Menu.TEAM or (menu == Menu.CLOSED and arena < 0)):
+		if menu == Menu.TEAM:
+			_close_menu()
+		else:
+			_show_team()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("ui_cancel") or key == KEY_P:
 		match menu:
 			Menu.CLOSED: _show_pause()
-			Menu.PAUSE: _close_menu()
+			Menu.PAUSE, Menu.TEAM: _close_menu()
 			Menu.RESULTS: _continue_after_results()
 			Menu.RESET: _show_pause()
 		get_viewport().set_input_as_handled()
-	elif menu in [Menu.LEVEL_UP, Menu.PAUSE, Menu.RESULTS, Menu.EXITED] and event.keycode >= KEY_1 and event.keycode <= KEY_9:
-		hud.choose_option(event.keycode - KEY_1)
+	elif menu in [Menu.LEVEL_UP, Menu.PAUSE, Menu.RESULTS, Menu.EXITED, Menu.TEAM] and key >= KEY_1 and key <= KEY_9:
+		hud.choose_option(key - KEY_1)
+		get_viewport().set_input_as_handled()
+	elif menu == Menu.CLOSED and visit != null and key >= KEY_1 and key < KEY_1 + Rules.MAGES.size():
+		requested_ultimate = key - KEY_1
 		get_viewport().set_input_as_handled()
 
 func _begin_visit() -> void:
@@ -152,9 +171,18 @@ func _begin_visit() -> void:
 	spellbook = Spellbook.new()
 	spellbook.player = player
 	visit.add_child(spellbook)
-	var starter: int = _unlocked_spells().pick_random()
-	spellbook.equip(starter)
-	player.set_weapon_color(Rules.WEAPONS[starter].color)
+	spellbook.mages = team.duplicate()
+	spellbook.set_party_level(level)
+	for index in team:
+		spellbook.equip(Rules.MAGES[index].weapon)
+	ultimates = Ultimates.new()
+	ultimates.player = player
+	ultimates.world = world
+	ultimates.room = arena_room
+	ultimates.vfx = spellbook.vfx
+	ultimates.prepare(team)
+	visit.add_child(ultimates)
+	player.set_weapon_color(Rules.MAGES[team[0]].color)
 	player.in_armory = false
 	hud.set_weapons(spellbook.spells)
 
@@ -165,9 +193,13 @@ func _end_visit() -> void:
 	visit.queue_free()
 	visit = null
 	spellbook = null
+	ultimates = null
+	requested_ultimate = -1
+	guardian = null
 	slam_warning = null
+	slam_charge = null
 	player.in_armory = true
-	player.set_weapon_color(Rules.WEAPONS[0].color)
+	player.set_weapon_color(Rules.MAGES[team[0]].color)
 	player.dash_timer = 0.0
 	player.dash_cooldown = 0.0
 	player.hurt_cooldown = 0.0
@@ -175,6 +207,7 @@ func _end_visit() -> void:
 	player.alive = true
 
 func _show_location() -> void:
+	hud.set_team_size(team.size())
 	hud.set_status("")
 	hud.hide_notice()
 	match arena:
@@ -193,7 +226,7 @@ func _show_location() -> void:
 func _reset_run() -> void:
 	level = 1
 	xp = 0
-	xp_goal = Rules.CAMPAIGN_XP_FOR_LEVEL
+	xp_goal = Rules.CAMPAIGN_XP_FOR_LEVEL + _team_xp_increase()
 	health = Rules.PLAYER_MAX_HEALTH
 	elapsed = 0.0
 	wave_clock = 0.0
@@ -205,6 +238,7 @@ func _reset_run() -> void:
 	boss_spawned = false
 	boss_defeated = false
 	slam_clock = 0.0
+	requested_ultimate = -1
 	won = false
 	pending_offers.clear()
 	active_pad = -1
@@ -328,25 +362,29 @@ func _update_arena(delta: float) -> void:
 		var count := mini(wave_size, population_cap - living)
 		if count > 0:
 			_spawn_wave(count, ceili(float(count * runners) / wave_size))
-	if boss_spawned and not boss_defeated:
+	ultimates.step(delta)
+	if requested_ultimate >= 0:
+		ultimates.cast(requested_ultimate)
+		requested_ultimate = -1
+	if boss_spawned and not boss_defeated and is_instance_valid(guardian) and guardian.freeze_timer <= 0.0 and not guardian.executing:
 		_update_guardian_slam(delta)
 	spellbook.step(delta)
 	_update_arena_hud()
 
 func _update_guardian_slam(delta: float) -> void:
 	slam_clock -= delta
-	if slam_clock > 0.0:
-		return
 	var slam: Dictionary = Rules.CAMPAIGN_GUARDIAN_SLAMS[arena]
+	if slam_clock > 0.0:
+		if is_instance_valid(slam_charge):
+			slam_charge.scale = Vector3.ONE * lerpf(0.12, 1.0, 1.0 - slam_clock / float(slam.windup))
+		return
 	var radius: float = slam.radius
 	var danger := Color("ff7967")
 	if slam_warning == null:
 		var at := Vector3(player.position.x, 0.085, player.position.z)
 		slam_warning = Art.sigil(visit, at, radius, danger)
-		var charge := Art.ring(slam_warning, Vector3.UP * 0.008, radius, 0.14, Color("fff0aa"))
-		charge.scale = Vector3.ONE * 0.12
-		var fill := charge.create_tween()
-		fill.tween_property(charge, "scale", Vector3.ONE, slam.windup)
+		slam_charge = Art.ring(slam_warning, Vector3.UP * 0.008, radius, 0.14, Color("fff0aa"))
+		slam_charge.scale = Vector3.ONE * 0.12
 		slam_clock = slam.windup
 		hud.set_status("%s slam · Dash out" % Rules.ARENAS[arena].boss)
 		return
@@ -356,6 +394,7 @@ func _update_guardian_slam(delta: float) -> void:
 		player.take_damage(slam.damage)
 	slam_warning.queue_free()
 	slam_warning = null
+	slam_charge = null
 	var impact := Art.ring(visit, center + Vector3.UP * 0.04, radius, 0.34, danger)
 	var fade := impact.create_tween()
 	fade.tween_property(impact, "scale", Vector3(1.12, 0.1, 1.12), 0.25)
@@ -407,6 +446,7 @@ func _spawn_enemy(at: Vector3, emergence_delay: float, is_boss := false, force_r
 		boss.boss_title = stage.boss
 		boss.add_to_group("bosses")
 		enemy = boss
+		guardian = enemy
 	else:
 		enemy = Enemy.new()
 		var runner_factor := Rules.CAMPAIGN_VERDANT_RUNNER_FACTOR if arena == 0 else 1.0
@@ -427,6 +467,8 @@ func _spawn_enemy(at: Vector3, emergence_delay: float, is_boss := false, force_r
 	else:
 		enemy.move_speed = stage.speed + phase * Rules.CAMPAIGN_SPEED_STEP + (Rules.CAMPAIGN_RUNNER_SPEED if enemy.campaign_runner else 0.0)
 		enemy.contact_damage = stage.contact
+		if boss_defeated and enemy.campaign_runner:
+			enemy.move_speed -= Rules.CAMPAIGN_BROKEN_RALLY_SLOWDOWN
 		if phase >= Rules.CAMPAIGN_BUILDUP_PHASES and not boss_defeated:
 			var pressure: Dictionary = Rules.CAMPAIGN_FINALES[arena][phase - Rules.CAMPAIGN_BUILDUP_PHASES]
 			enemy.contact_damage = pressure.runner_contact if enemy.campaign_runner else pressure.contact
@@ -449,15 +491,21 @@ func _on_enemy_died(enemy: Node, at: Vector3, _attack_id: int, _damage: float) -
 	if is_boss:
 		_drop_crystals(ceili(crystal_budget * Rules.CAMPAIGN_GUARDIAN_CRYSTAL_SHARE), at)
 		boss_defeated = true
+		guardian = null
 		if slam_warning != null:
 			slam_warning.queue_free()
 			slam_warning = null
+			slam_charge = null
 			hud.set_status("")
 		var notice := "%s defeated" % Rules.ARENAS[arena].boss
 		if boss_spawned:
 			_end_guardian_rally()
 			notice += " · Runners slowed"
 		hud.flash(notice)
+		if arena == Rules.ARENAS.size() - 1 and not dark_unlocked and not world.is_lab_room(arena_room):
+			dark_unlocked = true
+			_save_progress()
+			hud.flash("Dark Mage unlocked", Rules.MAGES[4].color)
 	else:
 		var target: int = Rules.CAMPAIGN_CRYSTAL_TARGET_KILLS[arena]
 		enemy_crystal_progress += crystal_budget
@@ -468,7 +516,7 @@ func _on_enemy_died(enemy: Node, at: Vector3, _attack_id: int, _damage: float) -
 
 func _end_guardian_rally() -> void:
 	var stage: Dictionary = Rules.ARENAS[arena]
-	var runner_speed: float = stage.speed + _wave_phase() * Rules.CAMPAIGN_SPEED_STEP + Rules.CAMPAIGN_RUNNER_SPEED
+	var runner_speed: float = stage.speed + _wave_phase() * Rules.CAMPAIGN_SPEED_STEP + Rules.CAMPAIGN_RUNNER_SPEED - Rules.CAMPAIGN_BROKEN_RALLY_SLOWDOWN
 	for enemy: Enemy in get_tree().get_nodes_in_group("enemies"):
 		if enemy.get_parent() == visit and not enemy.is_in_group("bosses"):
 			enemy.contact_damage = minf(enemy.contact_damage, stage.contact)
@@ -478,7 +526,7 @@ func _end_guardian_rally() -> void:
 func _crystal_budget(currency: int) -> int:
 	var cheapest := 0
 	var highest := 0
-	for index in Rules.WEAPONS.size():
+	for index in Region.PAD_POSITIONS.size():
 		var weapon: Dictionary = Rules.WEAPONS[index]
 		if weapon.currency == currency:
 			highest = maxi(highest, weapon.cost)
@@ -544,7 +592,7 @@ func _finish_run(survived: bool) -> void:
 		open_arenas = mini(Rules.ARENAS.size(), maxi(open_arenas, arena + 2))
 		if open_arenas > previous:
 			world.unlock_arena(open_arenas - 1)
-			detail = "\nAnother arena is open."
+			detail = "\n%s unlocked  ·  Another arena is open." % Rules.MAGES[open_arenas - 1].name
 		_save_progress()
 	if swept:
 		_update_arena_hud()
@@ -591,10 +639,11 @@ func _update_arena_hud() -> void:
 	var seconds := ceili(Rules.CAMPAIGN_DURATION - elapsed - 0.00001)
 	hud.set_arena_time(seconds)
 	hud.set_vitals(health, level, xp, xp_goal)
+	hud.set_ultimates(team, ultimates)
 
 func _unlocked_spells() -> Array[int]:
 	var unlocked: Array[int] = []
-	for index in Rules.WEAPONS.size():
+	for index in Region.PAD_POSITIONS.size():
 		if costs_remaining[index] == 0:
 			unlocked.append(index)
 	return unlocked
@@ -605,16 +654,21 @@ func _check_level_up() -> void:
 	var new_spells := _available_new_spells()
 	var upgrades := spellbook.available_upgrades()
 	if new_spells.is_empty() and upgrades.is_empty():
-		xp_goal = Rules.CAMPAIGN_MAX_RANK_XP
+		xp_goal = Rules.CAMPAIGN_MAX_RANK_XP + _team_xp_increase()
 		if xp >= xp_goal:
-			health = minf(Rules.PLAYER_MAX_HEALTH, health + Rules.CAMPAIGN_MAX_RANK_HEAL * (xp / xp_goal))
+			@warning_ignore("integer_division")
+			var levels := xp / xp_goal
+			level += levels
+			spellbook.set_party_level(level)
+			health = minf(Rules.PLAYER_MAX_HEALTH, health + Rules.CAMPAIGN_MAX_RANK_HEAL * levels)
 			xp %= xp_goal
 		return
 	if xp < xp_goal:
 		return
 	xp -= xp_goal
 	level += 1
-	xp_goal = mini(xp_goal + Rules.CAMPAIGN_XP_LEVEL_STEP, Rules.CAMPAIGN_XP_LEVEL_CAP)
+	spellbook.set_party_level(level)
+	xp_goal = mini(xp_goal + Rules.CAMPAIGN_XP_LEVEL_STEP, Rules.CAMPAIGN_XP_LEVEL_CAP + _team_xp_increase())
 	_update_arena_hud()
 	_open_menu(Menu.LEVEL_UP, "Spell Shop  ·  Level %d" % level, "%d / %d equipped" % [
 		spellbook.spells.size(), Rules.MAX_WEAPONS])
@@ -622,7 +676,10 @@ func _check_level_up() -> void:
 	_roll_offers(new_spells, upgrades)
 	_show_shop_offers()
 	hud.add_shop_controls(_reroll_shop, _skip_shop)
-	hud.show_stats(spellbook.spells, level, health)
+	hud.show_stats(spellbook, level, health)
+
+func _team_xp_increase() -> int:
+	return (team.size() - 1) * Rules.CAMPAIGN_XP_PER_TEAMMATE
 
 func _available_new_spells() -> Array[int]:
 	if spellbook.spells.size() >= Rules.MAX_WEAPONS:
@@ -639,7 +696,9 @@ func _show_shop_offers() -> void:
 			continue
 		var spell: Dictionary = offer.spell
 		var stat: String = offer.stat
-		var change := "%s  %s to %s" % [Rules.SPELL_STAT_NAMES[stat], Spellbook.stat_text(stat, spell.stats[stat]), Spellbook.stat_text(stat, offer.value)]
+		var before := spellbook.effective_stat(spell, stat, spell.stats[stat])
+		var after := spellbook.effective_stat(spell, stat, offer.value)
+		var change := "%s  %s to %s" % [Rules.SPELL_STAT_NAMES[stat], Spellbook.stat_text(stat, before), Spellbook.stat_text(stat, after)]
 		var rarity: Dictionary = offer.rarity
 		var badge := "%s · Lv %d to %d" % [rarity.name, spell.level, spell.level + 1]
 		hud.add_option(spell.data.name, change, spell.data.color, _apply_offer.bind(index), badge, rarity.color, rarity.name == "Legendary")
@@ -704,14 +763,56 @@ func _close_shop() -> void:
 func _show_pause() -> void:
 	var description := "Crystals and spell purchases save as you play."
 	if world.is_lab_room(arena_room) or arena == LAYOUT_LAB:
-		description = "Practice runs use your unlocked spells. Practice crystals and clears stay in the lab."
+		description = "Practice runs use your team and unlocked spells. Practice rewards stay in the lab."
 	_open_menu(Menu.PAUSE, "Paused", description)
 	hud.add_option("Resume", "Continue playing", HUD.PAPER, _close_menu)
 	if arena < 0:
 		hud.add_option("Reset all progress", "Start over from the Spell Shop", Color("ff9d9d"), _confirm_reset)
 	elif visit != null:
-		hud.show_stats(spellbook.spells, level, health)
+		hud.show_stats(spellbook, level, health)
 	hud.add_option("Exit Game", "End this session and keep your saved progress", HUD.PAPER, _exit_game)
+
+func _mage_unlocked(index: int) -> bool:
+	return dark_unlocked if index == 4 else index < open_arenas
+
+func _show_team() -> void:
+	if arena >= 0 or menu not in [Menu.CLOSED, Menu.TEAM]:
+		return
+	_open_menu(Menu.TEAM, "Mage Team", "%d / %d selected  ·  The first selected mage leads. Each mage fills one spell slot." % [team.size(), Rules.MAX_TEAM_SIZE])
+	for index in Rules.MAGES.size():
+		var mage: Dictionary = Rules.MAGES[index]
+		var unlocked := _mage_unlocked(index)
+		var selected := index in team
+		var badge := "Locked"
+		if unlocked:
+			badge = ("Leader" if index == team[0] else "In team") if selected else "Available"
+		var detail := "%s  ·  %s\n[%d] %s  ·  %s" % [
+			Rules.WEAPONS[mage.weapon].name, mage.passive, index + 1, mage.ultimate, mage.effect]
+		if not unlocked:
+			detail += "\n" + mage.unlock
+		hud.add_option(mage.name, detail, mage.color, _toggle_mage.bind(index), badge)
+		var button := hud.actions[-1]
+		button.custom_minimum_size.y = 76.0 if unlocked else 94.0
+		button.disabled = not unlocked or (selected and team.size() == 1) or (not selected and team.size() == Rules.MAX_TEAM_SIZE)
+		if unlocked and not selected and team.size() == Rules.MAX_TEAM_SIZE:
+			button.tooltip_text = "Remove a mage to open a team slot."
+	hud.add_option("Done", "", HUD.PAPER, _close_menu)
+
+func _toggle_mage(index: int) -> void:
+	if menu != Menu.TEAM or not _mage_unlocked(index):
+		return
+	if index in team:
+		if team.size() <= 1:
+			return
+		team.erase(index)
+	elif team.size() < Rules.MAX_TEAM_SIZE:
+		team.append(index)
+	else:
+		return
+	player.set_mage_color(Rules.MAGES[team[0]].color)
+	hud.set_team_size(team.size())
+	_save_progress()
+	_show_team()
 
 func _exit_game() -> void:
 	if menu != Menu.PAUSE:
@@ -729,7 +830,7 @@ func _restart_web() -> void:
 	get_tree().reload_current_scene.call_deferred()
 
 func _confirm_reset(error := "") -> void:
-	var description := "This clears your crystals, spell purchases,\nand arena unlocks. It cannot be undone."
+	var description := "This clears your crystals, spell purchases,\nmage team, and arena unlocks. It cannot be undone."
 	if not error.is_empty():
 		description += "\n\n" + error
 	_open_menu(Menu.RESET, "Start over?", description)
@@ -776,6 +877,16 @@ func _load_progress() -> void:
 	for index in balances.size():
 		balances[index] = maxi(0, int(data.get_value("crystals", Rules.CRYSTAL_KINDS[index], 0)))
 	open_arenas = clampi(int(data.get_value("arenas", "open", 1)), 1, Rules.ARENAS.size())
+	dark_unlocked = data.get_value("mages", "dark_unlocked", false) == true
+	team.clear()
+	var saved_team: Variant = data.get_value("mages", "team", PackedStringArray())
+	if saved_team is PackedStringArray:
+		for id: String in saved_team:
+			for index in Rules.MAGES.size():
+				if Rules.MAGES[index].id == id and index not in team and _mage_unlocked(index) and team.size() < Rules.MAX_TEAM_SIZE:
+					team.append(index)
+	if team.is_empty():
+		team.append(0)
 	costs_remaining.clear()
 	for weapon in Rules.WEAPONS:
 		var cost: int = weapon.cost
@@ -796,6 +907,11 @@ func _save_progress() -> void:
 	for index in balances.size():
 		data.set_value("crystals", Rules.CRYSTAL_KINDS[index], balances[index])
 	data.set_value("arenas", "open", open_arenas)
+	data.set_value("mages", "dark_unlocked", dark_unlocked)
+	var saved_team := PackedStringArray()
+	for index in team:
+		saved_team.append(Rules.MAGES[index].id)
+	data.set_value("mages", "team", saved_team)
 	for index in costs_remaining.size():
 		data.set_value("spells", Rules.WEAPONS[index].id, costs_remaining[index])
 	var result := data.save(progress_path)

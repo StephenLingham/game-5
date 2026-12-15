@@ -2,11 +2,14 @@ extends CanvasLayer
 
 const Rules = preload("res://scripts/consts.gd")
 const Spellbook = preload("res://scripts/spellbook.gd")
+const Ultimates = preload("res://scripts/mage_ultimates.gd")
 const INK := Color("272349")
 const PAPER := Color("fff8e9")
 const SECONDARY := Color("ddd3ef")
 const GOLD := Color("ffe29a")
 const BORDER := Color("746393")
+
+signal team_requested
 
 var area_title: Label
 var arena_timer: Label
@@ -19,6 +22,9 @@ var level_text: Label
 var health_text: Label
 var weapon_panel: PanelContainer
 var weapon_slots: Array[Label] = []
+var team_button: Button
+var ultimate_panel: PanelContainer
+var ultimate_rows: Array[Label] = []
 var status_panel: PanelContainer
 var status: Label
 var notice: Label
@@ -39,6 +45,15 @@ func _ready() -> void:
 	area_title = _label(header_content, "", 26, PAPER)
 	arena_timer = _label(header_content, "", 24, PAPER)
 	arena_timer.hide()
+	var team_panel := _corner_panel(Control.PRESET_TOP_LEFT, Vector2(22, 82), Vector2.ZERO)
+	team_panel.add_theme_stylebox_override("panel", _style(INK, BORDER, 3, 3))
+	team_button = _shop_button(team_panel, "Mage Team  [Tab]", team_requested.emit)
+	team_button.focus_mode = Control.FOCUS_NONE
+	ultimate_panel = _corner_panel(Control.PRESET_TOP_LEFT, Vector2(22, 81), Vector2(228, 0))
+	var abilities := _column(ultimate_panel)
+	for index in Rules.MAX_TEAM_SIZE:
+		ultimate_rows.append(_label(abilities, "", 15, PAPER))
+	ultimate_panel.hide()
 	var bank := _corner_panel(Control.PRESET_TOP_RIGHT, Vector2(-304, 20), Vector2(282, 48))
 	var balances := GridContainer.new()
 	balances.columns = 2
@@ -122,6 +137,25 @@ func set_location(title: String, in_arena: bool, color: Color) -> void:
 	location_panel.reset_size()
 	vitals.visible = in_arena
 	weapon_panel.visible = in_arena
+	team_button.get_parent().visible = not in_arena
+	ultimate_panel.visible = in_arena
+
+func set_team_size(count: int) -> void:
+	team_button.text = "Mage Team %d/%d   [Tab]" % [count, Rules.MAX_TEAM_SIZE]
+
+func set_ultimates(team: Array[int], ultimates: Ultimates) -> void:
+	for slot in ultimate_rows.size():
+		var label := ultimate_rows[slot]
+		label.visible = slot < team.size()
+		if label.visible:
+			var index := team[slot]
+			var mage: Dictionary = Rules.MAGES[index]
+			var seconds := ceili(ultimates.remaining(index))
+			var ready := "Ready" if seconds == 0 else "%ds" % seconds
+			var message := "[%d]  %s  ·  %s" % [index + 1, mage.ultimate, ready]
+			if label.text != message:
+				label.text = message
+				label.add_theme_color_override("font_color", mage.color if seconds == 0 else SECONDARY)
 
 func set_arena_time(seconds: int) -> void:
 	arena_timer.text = "%d:%02d" % [seconds / 60, seconds % 60]
@@ -185,7 +219,8 @@ func open_menu(title: String, description: String, opaque := false, upgrades := 
 	overlay.show()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
-func show_stats(spells: Array[Dictionary], player_level: int, hp: float) -> void:
+func show_stats(spellbook: Spellbook, player_level: int, hp: float) -> void:
+	var spells := spellbook.spells
 	stats_panel = PanelContainer.new()
 	stats_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	stats_panel.add_theme_stylebox_override("panel", _style(INK, BORDER, 17, 16))
@@ -204,10 +239,13 @@ func show_stats(spells: Array[Dictionary], player_level: int, hp: float) -> void
 		var grid := GridContainer.new()
 		grid.columns = 2
 		details.add_child(grid)
-		for stat in spell.stats:
+		var stats := spellbook.combat_stats(spell)
+		if spell.data.id == "spinning_orbs" and spellbook.extra_bounces > 0:
+			stats.bounces = spellbook.extra_bounces
+		for stat in stats:
 			var key := _label(grid, Rules.SPELL_STAT_NAMES[stat], 14, Color.WHITE if upgrade_menu else SECONDARY)
 			key.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			var value := _label(grid, Spellbook.stat_text(stat, spell.stats[stat]), 14, Color.WHITE if upgrade_menu else PAPER)
+			var value := _label(grid, Spellbook.stat_text(stat, stats[stat]), 14, Color.WHITE if upgrade_menu else PAPER)
 			value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_fit_menu()
 

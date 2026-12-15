@@ -13,6 +13,7 @@ var life_timer := ACTIVE_TIME
 var age := 0.0
 var visual_root: Node3D
 var visual_scale := 1.0
+var campaign_visit: Node3D
 
 func setup(fire_direction: Vector3) -> void:
 	direction = fire_direction.normalized()
@@ -65,7 +66,8 @@ func _physics_process(delta: float) -> void:
 	life_timer -= delta
 	age += delta
 	var shrink_progress := clampf(age / GameConsts.VORTEX_SHRINK_TIME, 0.0, 1.0)
-	visual_scale = lerpf(1.0, GameConsts.VORTEX_FINAL_SCALE, smoothstep(0.0, 1.0, shrink_progress))
+	var final_scale := 0.62 if campaign_visit != null else GameConsts.VORTEX_FINAL_SCALE
+	visual_scale = lerpf(1.0, final_scale, smoothstep(0.0, 1.0, shrink_progress))
 	visual_root.scale = Vector3.ONE * visual_scale
 	var travel_step := minf(delta, maxf(0.0, travel_timer))
 	travel_timer -= delta
@@ -76,6 +78,12 @@ func _physics_process(delta: float) -> void:
 		if not is_instance_valid(enemy) or not enemy.has_method("pull_toward"):
 			continue
 		var distance: float = enemy.global_position.distance_to(global_position)
+		if campaign_visit != null:
+			if distance >= GameConsts.MAGE_VORTEX_RADIUS or enemy.is_in_group("bosses") or enemy.get_parent() != campaign_visit:
+				continue
+			var ray := PhysicsRayQueryParameters3D.create(global_position, enemy.global_position + Vector3.UP * 0.68, 1)
+			if not get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+				continue
 		if distance < PULL_RADIUS:
 			enemy.pull_toward(global_position, PULL_FORCE, delta, self)
 	if life_timer <= 0.0:

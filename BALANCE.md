@@ -2,11 +2,15 @@
 
 ## Spellgarden campaign
 
-Tune spell stats, arena settings and the `CAMPAIGN_*` constants in `scripts/consts.gd`. An arena ends at 120 seconds, with the final wave starting at 1:30. Surviving the timer opens the next gate and sweeps up every remaining crystal. Verdant's final wave is tuned around a three-spell build.
+Tune spell stats, arena settings, and the `CAMPAIGN_*` and `MAGE_*` constants in `scripts/consts.gd`. The final wave begins at 1:30. Surviving to 2:00 opens the next gate and sweeps up the remaining crystals. Fire Mage starts with Fireball and can learn Zap on the first level-up. Each additional mage brings a rank-one starting weapon and fills one of the four spell slots.
 
 The crystal budget is the full price of the cheapest spell still locked for that arena's color. When all spells of that color are unlocked, use the highest price. Regular defeats release the budget over 60, 90, 108 and 120 kills in Verdant, Azure, Amethyst and Cinder respectively. Defeating the guardian releases 20% of that same budget early, rounded up and limited by the balance of the budget. A clear drops any unreleased remainder and collects the loose crystals. Before a clear, the player keeps the crystals they pick up.
 
-Regular enemies drop 12 XP and guardians drop 72 XP. Level 2 takes 24 XP, with later levels costing 2 more each up to 54 XP. Recruiting three spells and ranking all four to 10 takes 39 choices and 1,866 XP, equivalent to 156 regular kills with full pickup collection. The level-up shop offers at least one new spell while a slot and an eligible spell are available, alongside stat upgrades when available. Either choice restores 4 HP. Once the shop has no eligible cards, 84 XP restores 6 HP. A Common Zap damage upgrade gives 23 damage. Critical hits deal double damage.
+Regular enemies drop 12 XP and guardians drop 72 XP. Solo, level 2 takes 24 XP, with later levels costing 2 more each up to 54 XP. Each extra mage raises those costs by 8 XP, so a full team pays 48 XP for level 2 and caps at 78 XP per level. The level-up shop reserves a new spell offer while a spare slot and an eligible purchased spell are available. Picking a card restores 4 HP. Once there are no eligible cards, spending 120 XP plus 8 per extra mage gains a level and restores 6 HP.
+
+Fire, Frost, and Arcane multiply spell damage, rate, and size by `1 + 0.01 × level` respectively. Lightning Bolt adds a distinct target every three levels. At the same breakpoints, Dark Mage adds a chain hit to Spinning Orbs. Each chain hit deals 46% of the orb's normal damage. Spells use these bonuses alongside their upgraded stats.
+
+Ultimates start charging for 24 seconds and share a 12-second lockout after each cast. The individual cooldowns are 58 seconds for Fire, 55 for Frost, 52 for Arcane, 76 for Lightning, and 60 for Dark. Fire drops five 210-damage meteors with a radius of 7.6 m each. Frost deals 34 damage and freezes enemies, including the guardian and its slam timer, for 3 seconds. Arcane pulls regular enemies within 34 m into a vortex for 5 seconds. Lightning removes half of every enemy's maximum HP. Dark selects one living enemy uniformly, including guardians, and kills it after a 0.72-second animation.
 
 Each displayed stat upgrade rolls independently. New spell cards have no rarity. Every upgrade adds one rank and the card previews the exact stat after rounding and caps.
 
@@ -24,35 +28,32 @@ Before the finale, the base wave sizes are 4, 5 and 6 at 0:00, 0:30 and 1:00, wi
 
 | Arena | Wave size at 1:30 / 1:45 | Wave interval (s) | Living cap | Runner speed (m/s) | Guardian HP | Slam radius (m) / damage |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Verdant | 14 / 18 | 1.55 / 1.20 | 55 / 69 | 10.70 / 11.20 | 2,040 | 10.2 / 30 |
-| Azure | 15 / 19 | 1.52 / 1.17 | 60 / 74 | 10.85 / 11.35 | 2,600 | 10.6 / 31 |
-| Amethyst | 16 / 20 | 1.49 / 1.14 | 65 / 79 | 11.00 / 11.50 | 3,560 | 11.0 / 33 |
-| Cinder | 17 / 21 | 1.46 / 1.11 | 70 / 84 | 11.15 / 11.65 | 5,100 | 11.7 / 36 |
+| Verdant | 14 / 18 | 1.55 / 1.20 | 55 / 69 | 10.70 / 11.45 | 2,600 | 10.2 / 30 |
+| Azure | 15 / 19 | 1.52 / 1.17 | 60 / 74 | 10.85 / 11.35 | 3,750 | 10.6 / 31 |
+| Amethyst | 16 / 20 | 1.49 / 1.14 | 65 / 79 | 11.00 / 11.50 | 4,800 | 11.0 / 33 |
+| Cinder | 17 / 21 | 1.46 / 1.11 | 70 / 84 | 11.15 / 11.65 | 7,100 | 11.7 / 36 |
 
-The finale values above apply until the guardian falls. Its defeat stops the slams, breaks the runners' speed and damage boost, and slows reinforcements. Regular enemy HP continues to rise during the finale. The 1:30 and 1:45 multipliers are 4.30× and 6.00× in Verdant, 2.65× and 3.45× in Azure and Amethyst, and 2.85× and 3.55× in Cinder. The Amethyst Regent emerges closer to the player than the surrounding packs so there is an opening to engage it.
+Defeating the guardian stops its slams, slows reinforcements, and reduces runner speed and contact damage. The 1:30 and 1:45 enemy HP multipliers are 4.55× and 6.40× in Verdant, 3.30× and 4.50× in Azure, 3.35× and 4.55× in Amethyst, and 3.45× and 4.65× in Cinder. The Amethyst Regent emerges closer to the player than the surrounding packs.
 
-The automated pilots use the production combat, movement, pickups and spell shop. They prefer adding spells on level-up. The cautious pilot checks escape routes near enemies. The following results establish the arena balance before rarity bonuses.
+The cautious pilot plays full runs using the production combat, movement, pickups, and level-up shop. It saves Thunder Judgment for the final wave and checks escape routes when enemies get close.
 
-| Arena and build | Seed | Result | Crystals | Final ranks |
-| --- | ---: | --- | ---: | --- |
-| Verdant, Zap only | 1337 | Defeated at 1:46.30 | 12 | 10 |
-| Verdant, Fireball unlocked | 1337 | Defeated at 1:43.95 | 24 | 10, 10 |
-| Verdant, Fireball and Arcane Missile unlocked | 1337 | Clear | 34 | 10, 10, 10 |
-| Azure, Zap / Fireball / Frost Bolt / Ice Shard | 73 | Clear | 30 | 10, 10, 10, 10 |
-| Amethyst, Zap / Fireball / Ice Shard / Arcane Bolt | 27 | Clear | 16 | 10, 10, 10, 10 |
-| Cinder, Zap / Fire Blast / Tornado / Arcane Field | 18 | Clear | 30 | 10, 10, 10, 10 |
+| Arena | Starting team | Seed | Outcome | Lowest HP |
+| --- | --- | ---: | --- | ---: |
+| Verdant | Fire | 1337 | Clear | 91.0 |
+| Azure | Fire, Frost | 27 | Clear | 44.1 |
+| Amethyst | Fire, Frost, Arcane | 27 | Clear | 100.0 |
+| Cinder | Fire, Frost, Arcane, Lightning | 27 | Clear | 52.6 |
+| Cinder | Fire, Frost, Arcane, Lightning, ultimates disabled | 27 | Defeated at 1:44.22 | 0 |
+| Cinder | Fire, Frost, Arcane, Lightning | 18 | Defeated at 1:45.20 | 0 |
+| Cinder | Fire, Frost, Lightning, Dark | 1337 | Defeated at 1:42.27 | 0 |
 
-Across six matched Verdant seeds (11, 27, 42, 73, 789 and 1337), the two-spell build died in the final wave five times. It defeated the Sentinel and cleared on seed 789. The three-spell build cleared five times and fell to the Sentinel on seed 27.
-
-On seed 1337, the same four green spells starting with Fireball cleared Verdant and fell during the finales in Azure, Amethyst and Cinder. The stronger example builds above cleared Azure with 89 HP, Amethyst with 23.6 HP, and Cinder with 8.9 HP. Build and seed affect the result. Any build that survives the timer earns the clear.
-
-The campaign test covers walking between rooms, leaving an arena early, gate unlocks, the final wave, colored drops, spell purchases, random starters, the four-slot spell shop, level cap, old saves and all ten spells. The campaign test and current pilot can be run with the following commands.
+The matched Cinder runs on seed 27 show how using ultimates changes the finale. The results measure automated gameplay. The campaign and mage team checks cover progression, saved teams, spell behavior, and ultimate timing.
 
 ```powershell
 godot --headless --path . --fixed-fps 60 --script tests/campaign_test.gd
-godot --headless --path . --fixed-fps 60 --disable-render-loop --script tests/campaign_playtest.gd -- --arena=1 --seed=1337 --pilot=cautious --green-unlocks=1
-godot --headless --path . --fixed-fps 60 --disable-render-loop --script tests/campaign_playtest.gd -- --arena=1 --seed=1337 --pilot=cautious --green-unlocks=2
-godot --headless --path . --fixed-fps 60 --disable-render-loop --script tests/campaign_playtest.gd -- --arena=4 --seed=18 --pilot=cautious '--unlocked=zap,fire_blast,tornado,arcane_field'
+godot --headless --path . --fixed-fps 60 --script tests/mage_team_test.gd
+godot --headless --path . --fixed-fps 60 --disable-render-loop --script tests/campaign_playtest.gd -- --arena=1 --seed=1337 --pilot=cautious
+godot --headless --path . --fixed-fps 60 --disable-render-loop --script tests/campaign_playtest.gd -- --arena=4 --seed=18 --pilot=cautious '--team=fire,frost,arcane,lightning'
 ```
 
 ## Previous survival mode

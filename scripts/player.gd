@@ -49,6 +49,7 @@ var third_person := false
 var in_armory := false
 var avatar: Node3D
 var focus_gem: MeshInstance3D
+var mage_cloth: Array[MeshInstance3D] = []
 var step_phase := 0.0
 var aim_pose_time := 0.0
 
@@ -125,7 +126,7 @@ func _build_third_person_rig() -> void:
 	robe.bottom_radius = 0.45
 	robe.height = 1.04
 	robe.radial_segments = 8
-	_avatar_mesh(robe, Vector3(0, 0.62, 0), Color("5672be"))
+	mage_cloth.append(_avatar_mesh(robe, Vector3(0, 0.62, 0), Color("5672be")))
 	MageArt.column(avatar, Vector3(0, 0.23, 0), 0.445, 0.426, 0.09, Color("ffd997"), 12)
 	MageArt.column(avatar, Vector3(0, 0.83, 0), 0.342, 0.326, 0.10, Color("be84c6"), 12)
 	var collar := CylinderMesh.new()
@@ -148,18 +149,22 @@ func _build_third_person_rig() -> void:
 	brim.bottom_radius = 0.47
 	brim.height = 0.10
 	brim.radial_segments = 10
-	_avatar_mesh(brim, Vector3(0, 1.48, 0), Color("8260b3"))
+	mage_cloth.append(_avatar_mesh(brim, Vector3(0, 1.48, 0), Color("8260b3")))
 	var hat := CylinderMesh.new()
 	hat.bottom_radius = 0.28
 	hat.top_radius = 0.045
 	hat.height = 0.54
 	hat.radial_segments = 8
-	_avatar_mesh(hat, Vector3(0.055, 1.77, 0.02), Color("7959b0")).rotation.z = -0.20
+	var hat_top := _avatar_mesh(hat, Vector3(0.055, 1.77, 0.02), Color("7959b0"))
+	hat_top.rotation.z = -0.20
+	mage_cloth.append(hat_top)
 	MageArt.column(avatar, Vector3(0.016, 1.56, 0.02), 0.284, 0.257, 0.081, Color("f4b885")).rotation.z = -0.20
 	MageArt.gem(avatar, Vector3(0.13, 1.71, 0.24), Vector3(0.085, 0.14, 0.043), Color("fff2ba"), true)
 	var cape := BoxMesh.new()
 	cape.size = Vector3(0.58, 0.85, 0.065)
-	_avatar_mesh(cape, Vector3(0, 0.65, 0.34), Color("b672ab")).rotation.x = 0.15
+	var cape_cloth := _avatar_mesh(cape, Vector3(0, 0.65, 0.34), Color("b672ab"))
+	cape_cloth.rotation.x = 0.15
+	mage_cloth.append(cape_cloth)
 	MageArt.gem(avatar, Vector3(0, 0.73, 0.393), Vector3(0.21, 0.32, 0.034), Color("ffe5a1"), true)
 	var boots := BoxMesh.new()
 	boots.size = Vector3(0.23, 0.22, 0.34)
@@ -192,6 +197,11 @@ func _avatar_mesh(mesh: Mesh, at: Vector3, color: Color) -> MeshInstance3D:
 
 func set_weapon_color(color: Color) -> void:
 	focus_gem.material_override = _material(color, 1.4)
+
+func set_mage_color(color: Color) -> void:
+	for index in mage_cloth.size():
+		mage_cloth[index].material_override = MageArt.material(color.lerp(Color("30234b"), 0.55 if index < 3 else 0.34))
+	set_weapon_color(color)
 
 func aim_avatar(direction: Vector3) -> void:
 	avatar.global_rotation.y = atan2(-direction.x, -direction.z)

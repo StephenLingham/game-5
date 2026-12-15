@@ -13,6 +13,7 @@ var shooter: Node3D
 var flight_left: float
 var bounces: int
 var radius: float
+var size_multiplier := 1.0
 var piercing: bool
 var hit: Dictionary = {}
 var visual: Visual
@@ -24,7 +25,7 @@ static func aim_point(enemy: Enemy) -> Vector3:
 	return enemy.global_position + Vector3.UP * 0.68 * enemy.scale.y
 
 static func can_hit(enemy: Enemy) -> bool:
-	return is_instance_valid(enemy) and not (enemy.defeated or enemy.emerging)
+	return is_instance_valid(enemy) and not (enemy.defeated or enemy.emerging or enemy.executing)
 
 static func cast_damage(enemy: Enemy, buffs: Dictionary, origin: Vector3) -> void:
 	var critical := randf() < float(buffs.crit)
@@ -43,7 +44,7 @@ func _ready() -> void:
 	flight_left = (spell.range + 3.0) / spell.speed
 	bounces = stats.get("bounces", 0)
 	piercing = spell.id in ["fire_blast", "tornado"]
-	radius = stats.size if spell.id == "fire_blast" else (0.84 if spell.id == "tornado" else 0.21)
+	radius = stats.size if spell.id == "fire_blast" else (0.84 if spell.id == "tornado" else 0.21) * size_multiplier
 	var marker := CollisionShape3D.new()
 	var sphere := SphereShape3D.new()
 	sphere.radius = radius
@@ -57,6 +58,8 @@ func _ready() -> void:
 	visual = Visual.new()
 	add_child(visual)
 	visual.build(spell.id, spell.color, radius)
+	if spell.id != "fire_blast":
+		visual.scale = Vector3.ONE * size_multiplier
 	trail_spacing = 0.58 if piercing else 0.90
 	_orient_visual()
 

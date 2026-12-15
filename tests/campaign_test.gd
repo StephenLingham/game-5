@@ -47,10 +47,10 @@ func _run() -> void:
 	_expect(game.arena == Campaign.GROUNDS and player.position.x < Region.AVENUE_HALF and player.position.x > 15.0, "the closed Azure gate blocks movement")
 	await _walk("move_left", 380, func() -> bool: return game.arena == 0)
 	_expect(game.arena == 0 and game.menu == Campaign.Menu.CLOSED and not paused, "walking through the open Verdant arch starts combat immediately")
-	_expect(game.spellbook.spells.size() == 1 and game.spellbook.has_spell(0), "the only unlocked spell starts the first visit")
+	_expect(game.team == [0] and game.spellbook.spells.size() == 1 and game.spellbook.has_spell(1), "Fire Mage brings Fireball on a fresh save")
 	_expect(game.player == player and player.camera == camera and game.world == world and absf(player.position.x + Region.AVENUE_HALF) < 0.4, "entering the arena keeps the player, camera, and world at the doorway")
 	await _frames(195)
-	_expect(game.elapsed > 3.0 and game.kills > 0, "Zap fires automatically in the first arena")
+	_expect(game.elapsed > 3.0 and game.kills > 0, "Fireball fires automatically in the first arena")
 	if capture:
 		player.rotation.y = PI * 0.5
 		await _frames(4)
@@ -67,6 +67,7 @@ func _run() -> void:
 	_finish()
 
 func _test_progression() -> void:
+	game.spellbook.loadout([0])
 	_press_key(KEY_ESCAPE)
 	_expect(game.menu == Campaign.Menu.PAUSE and game.hud.actions.size() == 2, "the arena pause menu offers Resume and Exit Game")
 	_press_key(KEY_ESCAPE)
@@ -217,17 +218,14 @@ func _test_shop() -> void:
 	for index in [3, 4, 9]:
 		game.costs_remaining[index] = 0
 	await _enter_arena(0)
-	var starters := {}
-	for attempt in 8:
+	for attempt in 2:
 		var starter: Dictionary = game.spellbook.spells[0]
-		starters[starter.data.id] = true
 		_expect(game.spellbook.spells.size() == 1 and starter.level == 1, "each visit starts with one rank-one spell")
-		_expect(game._unlocked_spells().any(func(index: int) -> bool: return Rules.WEAPONS[index].id == starter.data.id), "starter always comes from purchased unlocks")
-		if attempt < 7:
+		_expect(starter.data.id == "fireball", "the selected mage keeps its starting weapon after other spell purchases")
+		if attempt == 0:
 			game._end_visit()
 			game._begin_visit()
 			await _frames(2)
-	_expect(starters.size() > 1, "the starter roll uses more than one unlocked spell")
 
 	var original: Dictionary = game.spellbook.spells[0]
 	original.level = Rules.MAX_WEAPON_LEVEL
@@ -262,7 +260,7 @@ func _test_shop() -> void:
 	_expect(game.pending_offers.size() == 3 and game.pending_offers.all(func(offer: Dictionary) -> bool: return offer.has("stat")), "a full spell bar offers only stat upgrades")
 	game.hud.choose_option(0)
 	await _enter_arena(0)
-	_expect(game.spellbook.spells.size() == 1 and game.spellbook.spells[0].level == 1, "re-entering rerolls the starter and clears the previous build")
+	_expect(game.spellbook.spells.size() == 1 and game.spellbook.spells[0].level == 1, "re-entering restores the selected mage's rank-one starter")
 	game.wave_clock = 1000.0
 	game._on_pickup("arena_xp", 156 * Rules.CAMPAIGN_XP_PER_KILL)
 	for choice in 39:
@@ -373,6 +371,8 @@ func _encounter(index: int) -> void:
 			node.queue_free()
 	game.player.position = Region.arena_center(game.arena) + Vector3(0, 0.04, 10)
 	game.player.velocity = Vector3.ZERO
+	game.spellbook.mages.clear()
+	game.spellbook.set_party_level(1)
 	game.spellbook.loadout([index])
 	game.spellbook.spells[0].stats.crit = 0.0
 	game.spellbook.spells[0].clock = 100.0
@@ -454,6 +454,7 @@ func _test_timing_and_crystals() -> void:
 	game.elapsed = Rules.CAMPAIGN_DURATION - 0.03
 	await _frames(5)
 	_expect(game.won and game.elapsed == 120.0 and game.open_arenas == 2 and paused and game.menu == Campaign.Menu.CLEARING, "surviving 2:00 with one spell is a real clear")
+	_expect(game._mage_unlocked(1) and not game._mage_unlocked(2), "clearing Verdant recruits Frost Mage")
 	_expect(game.balances[0] == green + remaining and game.crystals_dropped == game.crystal_budget, "clear banks the distant drops and fills the one-weapon budget")
 	await _frames(15)
 	_expect(is_instance_valid(distant) and distant.global_position.distance_to(game.player.global_position) < start_distance, "distant crystals visibly fly toward the player during the clear")
@@ -500,6 +501,8 @@ func _test_timing_and_crystals() -> void:
 		await _frames(3)
 		guardian.global_position = game.player.global_position + Vector3.FORWARD * 2.0
 		guardian.take_damage(guardian.health)
+		if stage == 3:
+			_expect(game.dark_unlocked, "defeating the Cinder Sovereign recruits Dark Mage")
 		_expect(game.slam_warning == null, "defeating the guardian cancels its pending slam")
 		await _frames(34)
 		balance[stage] += ceili(game.crystal_budget * Rules.CAMPAIGN_GUARDIAN_CRYSTAL_SHARE)
@@ -533,6 +536,7 @@ func _test_save() -> void:
 	reloaded.progress_path = save_path
 	reloaded._load_progress()
 	_expect(reloaded.balances == game.balances and reloaded.costs_remaining == game.costs_remaining and reloaded.open_arenas == game.open_arenas, "purchases, portals, and crystal balances save")
+	_expect(reloaded.dark_unlocked, "Dark Mage's guardian unlock is persistent")
 	var current := ConfigFile.new()
 	current.load(save_path)
 	_expect(not current.has_section("loadout"), "the arena build is never written to permanent progress")
@@ -573,7 +577,7 @@ func _test_reset(shop_spawn: Vector3) -> void:
 	var reloaded := Campaign.new()
 	reloaded.progress_path = save_path
 	reloaded._load_progress()
-	_expect(reloaded.costs_remaining == prices and reloaded.open_arenas == 1 and reloaded.balances == [0, 0, 0, 0], "reset persists across reload, including for a legacy save")
+	_expect(reloaded.costs_remaining == prices and reloaded.open_arenas == 1 and reloaded.team == [0] and not reloaded.dark_unlocked and reloaded.balances == [0, 0, 0, 0], "reset persists across reload, including for a legacy save")
 	reloaded.free()
 	_press_key(KEY_ESCAPE)
 	_expect(game.menu == Campaign.Menu.PAUSE and game.hud.actions.size() == 3, "Escape also offers reset and Exit Game in the shop")
