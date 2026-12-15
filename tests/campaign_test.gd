@@ -466,6 +466,9 @@ func _test_timing_and_crystals() -> void:
 	game._continue_after_results()
 	await _frames(4)
 	_expect(game.arena == 0 and game.visit == null and game.player.position.distance_to(position) < 0.1, "continuing from results keeps the player in the arena without restarting combat")
+	_press_key(KEY_TAB)
+	_expect(game.menu == Campaign.Menu.TEAM, "the team can be edited immediately after an arena clear")
+	_press_key(KEY_TAB)
 	for stage in Rules.ARENAS.size():
 		await _enter_arena(stage)
 		if game.visit == null:

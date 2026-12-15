@@ -4,7 +4,7 @@ Spellgarden is a third-person arena game where a wizard casts automatically whil
 
 Use **WASD** to move. Click to look around with the mouse, or turn with the left and right arrow keys. **Space** jumps, **E** dashes, and **P** pauses. Choose **Exit Game** from the pause menu to end the session.
 
-Press **Tab** outside an arena to open **Mage Team**. Select one to four unlocked mages. You control the first mage you select, and the whole team contributes its weapons, passives, and ultimates. Your team saves automatically.
+Press **Tab** between arena visits to open **Mage Team**. Select one to four unlocked mages. You control the first mage you select, and the whole team contributes its weapons, passives, and ultimates. Your team saves automatically.
 
 | Key | Mage | Unlock | Starting weapon | Passive | Ultimate |
 | --- | --- | --- | --- | --- | --- |

@@ -142,7 +142,7 @@ func _input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var key: Key = event.physical_keycode if event.physical_keycode != 0 else event.keycode
-	if key == KEY_TAB and (menu == Menu.TEAM or (menu == Menu.CLOSED and arena < 0)):
+	if key == KEY_TAB and (menu == Menu.TEAM or (menu == Menu.CLOSED and visit == null)):
 		if menu == Menu.TEAM:
 			_close_menu()
 		else:
@@ -776,7 +776,7 @@ func _mage_unlocked(index: int) -> bool:
 	return dark_unlocked if index == 4 else index < open_arenas
 
 func _show_team() -> void:
-	if arena >= 0 or menu not in [Menu.CLOSED, Menu.TEAM]:
+	if visit != null or menu not in [Menu.CLOSED, Menu.TEAM]:
 		return
 	_open_menu(Menu.TEAM, "Mage Team", "%d / %d selected  ·  The first selected mage leads. Each mage fills one spell slot." % [team.size(), Rules.MAX_TEAM_SIZE])
 	for index in Rules.MAGES.size():
