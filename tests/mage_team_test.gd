@@ -146,23 +146,23 @@ func _test_auras() -> void:
 
 func _test_ultimates() -> void:
 	await _clear_enemies()
-	_expect(not game.ultimates.cast(0), "each new ultimate charges before its first use")
 	var near := _enemy(Vector3(-3, 0, -10))
 	var far := _enemy(Vector3(16, 0, -13), true)
 	var third := _enemy(Vector3(2, 0, -16))
 	await _frames(55)
+	_expect(not game.ultimates.cast(0), "each new ultimate charges before its first use")
 	for mage in game.team:
 		game.ultimates.cooldowns[mage] = 0.0
 	_press(KEY_1)
 	_press(KEY_1 + game.team.find(0))
 	await _frames(3)
-	_expect(game.ultimates.remaining(0) > 57.0 and game.ultimates.remaining(1) > 54.0 and game.ultimates.remaining(3) == 0.0,
+	_expect(game.ultimates.remaining(0) > 29.0 and game.ultimates.remaining(1) > 29.0 and game.ultimates.remaining(3) == 0.0,
 		"two numbered ultimates can fire on the same physics tick with separate cooldowns")
 	_expect(is_equal_approx(far.health, 966.0) and far.freeze_timer > 2.90, "Frost Nova affects a distant guardian for three seconds")
 	await _snapshot("party_ultimates")
 	_press(KEY_Q)
 	await _frames(3)
-	_expect(game.ultimates.remaining(3) > 75.0 and game.ultimates.remaining(4) > 59.0, "Q fires every ready ultimate during the others' cooldowns")
+	_expect(game.ultimates.remaining(3) > 29.0 and game.ultimates.remaining(4) > 29.0, "Q fires every ready ultimate during the others' cooldowns")
 	var targets := [near, far, third]
 	var marked: Array = targets.filter(func(enemy: Enemy) -> bool: return enemy.executing)
 	var shocked: Array = targets.filter(func(enemy: Enemy) -> bool: return is_equal_approx(enemy.health, 466.0))
@@ -178,12 +178,13 @@ func _test_ultimates() -> void:
 	await _clear_enemies()
 	_enemy(Vector3(0, 0, -11), true)
 	await _frames(54)
-	for mage in game.team:
-		game.ultimates.cooldowns[mage] = 0.0
+	game.ultimates.step(game.ultimates.remaining(0) - 0.25)
+	_expect(game.ultimates.cast_many(game.team) == 0, "ultimates cannot be recast before their cooldowns expire")
+	game.ultimates.step(game.ultimates.remaining(4))
 	_press(KEY_Q)
 	await _frames(2)
-	_expect(game.team.all(func(mage: int) -> bool: return game.ultimates.remaining(mage) > 50.0),
-		"all four ultimates can spend their independent charges on the same tick")
+	_expect(game.team.all(func(mage: int) -> bool: return game.ultimates.remaining(mage) > 29.0 and game.ultimates.remaining(mage) <= 30.0),
+		"all four ultimates can recast on the same tick and start fresh 30-second cooldowns")
 
 func _test_next_visit() -> void:
 	_go(Hall.SPAWN)
@@ -209,6 +210,7 @@ func _test_next_visit() -> void:
 	_press(KEY_1)
 	await _frames(45)
 	_expect(enemy.position.distance_to(before) > 3.0, "Arcane's ultimate still pulls enemies toward its vortex")
+	_expect(game.ultimates.remaining(2) > 29.0 and game.ultimates.remaining(2) <= 30.0, "Arcane's ultimate also starts a 30-second cooldown")
 	await _snapshot("party_vortex")
 	var prices := game.mage_costs.duplicate()
 	game.mage_costs[3] = Rules.MAGES[3].cost
@@ -220,7 +222,7 @@ func _test_next_visit() -> void:
 	game.ultimates.cooldowns[1] = 0.0
 	_press(KEY_2)
 	await _frames(3)
-	_expect(game.ultimates.remaining(1) > 54.0 and enemy.freeze_timer > 2.90, "key 2 casts the recruited Frost Mage's ultimate")
+	_expect(game.ultimates.remaining(1) > 29.0 and enemy.freeze_timer > 2.90, "key 2 casts the recruited Frost Mage's ultimate")
 	var legacy_path := "user://legacy_mage_%d.cfg" % Time.get_ticks_usec()
 	var legacy := ConfigFile.new()
 	legacy.set_value("arenas", "open", 3)
