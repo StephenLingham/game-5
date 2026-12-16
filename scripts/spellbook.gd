@@ -51,7 +51,7 @@ func equip(index: int, owner: MageAvatar = null) -> void:
 	for stat in spell.stats:
 		stats[stat] = spell.stats[stat][0]
 	var entry := {"data": spell, "stats": stats, "level": 1, "clock": 0.0, "charge_checked": false,
-		"caster": owner if owner != null else player.avatar, "chain_ready": 0.0}
+		"caster": owner if owner != null else player.avatar, "target": null, "chain_ready": 0.0}
 	spells.append(entry)
 	_add_spell_visual(entry)
 
@@ -142,32 +142,74 @@ static func stat_text(stat: String, value: float) -> String:
 func step(delta: float) -> void:
 	combat_time += delta
 	var enemies: Array[Node] = get_tree().get_nodes_in_group("enemies")
+	var claimed := {}
 	for spell in spells:
+		var caster: MageAvatar = spell.caster
+		var target := _track_target(spell, enemies, claimed)
+		spell.target = target
+		if target != null:
+			claimed[target] = true
+			caster.aim(Shot.aim_point(target) - caster.muzzle.global_position)
 		if spell.data.id == "spinning_orbs":
 			_spin_orbs(spell, enemies, delta)
 			continue
 		if spell.data.id == "arcane_field":
-			field.position = _field_position(spell.caster)
+			field.position = _field_position(caster)
 		spell.clock = maxf(0.0, spell.clock - delta * rate_multiplier)
 		if spell.clock > 0.0:
-			_preview_charge(spell, enemies)
+			_preview_charge(spell, target != null)
 			continue
-		var cast := _pulse_field(spell, enemies) if spell.data.id == "arcane_field" else _cast_volley(spell, enemies)
+		if target == null:
+			continue
+		var cast := _pulse_field(spell, enemies) if spell.data.id == "arcane_field" else _cast_volley(spell, enemies, target)
 		if cast:
 			spell.clock = 1.0 / float(spell.stats.rate)
 			spell.charge_checked = false
 
-func _preview_charge(spell: Dictionary, enemies: Array[Node]) -> void:
+func _track_target(spell: Dictionary, enemies: Array[Node], claimed: Dictionary) -> Enemy:
+	var caster: MageAvatar = spell.caster
+	var area_attack: bool = spell.data.id in ["spinning_orbs", "arcane_field"]
+	var origin := caster.global_position if area_attack else caster.muzzle.global_position
+	var radius: float = effective_stat(spell, "size", spell.stats.size) if spell.data.id == "arcane_field" else spell.data.range
+	var radius_squared := radius * radius
+	var current = spell.target
+	if is_instance_valid(current) and Shot.can_hit(current) and not claimed.has(current):
+		if _target_distance_squared(current, origin, area_attack) <= radius_squared and (area_attack or _can_see(current, origin)):
+			return current
+	var best: Enemy
+	var best_score := INF
+	for enemy: Enemy in enemies:
+		if not Shot.can_hit(enemy):
+			continue
+		var distance := _target_distance_squared(enemy, origin, area_attack)
+		# Prefer a free target anywhere in reach, then favor the nearer enemy.
+		var score := distance + (radius_squared + 1.0 if claimed.has(enemy) else 0.0)
+		if distance <= radius_squared and score < best_score and (area_attack or _can_see(enemy, origin)):
+			best = enemy
+			best_score = score
+	return best
+
+func _target_distance_squared(enemy: Enemy, origin: Vector3, area_attack: bool) -> float:
+	if area_attack:
+		var offset := enemy.global_position - origin
+		return Vector2(offset.x, offset.z).length_squared()
+	return origin.distance_squared_to(Shot.aim_point(enemy))
+
+func _can_see(enemy: Enemy, origin: Vector3) -> bool:
+	var ray := PhysicsRayQueryParameters3D.create(origin, Shot.aim_point(enemy), 1)
+	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+func _preview_charge(spell: Dictionary, has_target: bool) -> void:
 	var kind: String = spell.data.id
 	if spell.charge_checked or spell.clock > Vfx.CHARGE_TIME or kind not in ["fireball", "fire_blast",
 			"arcane_bolt", "arcane_missile", "frost_bolt", "ice_shard"]:
 		return
 	spell.charge_checked = true
 	var caster: MageAvatar = spell.caster
-	if not _targets(enemies, caster.muzzle.global_position, spell.data.range, 1).is_empty():
+	if has_target:
 		vfx.charge(kind, caster.focus_gem)
 
-func _cast_volley(spell: Dictionary, enemies: Array[Node]) -> bool:
+func _cast_volley(spell: Dictionary, enemies: Array[Node], primary: Enemy = null) -> bool:
 	var data: Dictionary = spell.data
 	var stats := combat_stats(spell)
 	var caster: MageAvatar = spell.caster
@@ -175,7 +217,7 @@ func _cast_volley(spell: Dictionary, enemies: Array[Node]) -> bool:
 	var fan: bool = data.id == "ice_shard"
 	var count := int(stats.get("count", 1))
 	var base_count := int(spell.stats.get("count", 1))
-	var targets := _targets(enemies, origin, data.range, 1 if fan else count)
+	var targets := _targets(enemies, origin, data.range, 1 if fan else count, primary)
 	if targets.is_empty():
 		return false
 	var aim := (Shot.aim_point(targets[0]) - origin).normalized()
@@ -203,17 +245,20 @@ func _cast_volley(spell: Dictionary, enemies: Array[Node]) -> bool:
 			_spawn_shot(spell, stats if index < base_count else aura_stats, origin, direction, burst, enemy if data.id == "arcane_missile" else null)
 	return true
 
-func _targets(enemies: Array[Node], origin: Vector3, radius: float, count: int) -> Array[Enemy]:
+func _targets(enemies: Array[Node], origin: Vector3, radius: float, count: int, primary: Enemy = null) -> Array[Enemy]:
+	var chosen: Array[Enemy] = []
+	if primary != null:
+		chosen.append(primary)
+		if count == 1:
+			return chosen
 	var candidates: Array[Enemy] = []
 	for enemy: Enemy in enemies:
-		if Shot.can_hit(enemy) and origin.distance_squared_to(Shot.aim_point(enemy)) <= radius * radius:
+		if enemy != primary and Shot.can_hit(enemy) and origin.distance_squared_to(Shot.aim_point(enemy)) <= radius * radius:
 			candidates.append(enemy)
 	candidates.sort_custom(func(a: Enemy, b: Enemy) -> bool:
 		return origin.distance_squared_to(Shot.aim_point(a)) < origin.distance_squared_to(Shot.aim_point(b)))
-	var chosen: Array[Enemy] = []
 	for enemy in candidates:
-		var ray := PhysicsRayQueryParameters3D.create(origin, Shot.aim_point(enemy), 1)
-		if get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+		if _can_see(enemy, origin):
 			chosen.append(enemy)
 			if chosen.size() == count:
 				break

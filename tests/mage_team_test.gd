@@ -61,6 +61,7 @@ func _run() -> void:
 		"XP recruits three visible teammates and the party caps at four")
 	_expect(game.xp_goal == 54, "the XP goal increases when a mage joins")
 	await _test_formation()
+	await _test_targeting()
 	await _test_auras()
 	await _test_ultimates()
 	await _test_next_visit()
@@ -93,6 +94,8 @@ func _test_formation() -> void:
 	var relative: Array[Vector3] = []
 	for follower in game.party.followers:
 		relative.append(follower.global_position - before)
+	_expect(relative[0].cross(relative[1]).length() > 5.0 and relative[2].is_equal_approx((relative[0] + relative[1]) / 3.0),
+		"the starter and first two recruits form a triangle around the fourth mage")
 	Input.action_press("move_forward")
 	await _frames(16)
 	Input.action_release("move_forward")
@@ -110,6 +113,42 @@ func _test_formation() -> void:
 		_expect(follower.global_position.x < Region.arena_center(0).x + 33.0, "companions fit inside a wall beside the leader")
 	_go(Region.arena_center(0))
 	await _frames(4)
+
+func _test_targeting() -> void:
+	var fire: Dictionary
+	for spell in game.spellbook.spells:
+		spell.clock = 1000.0
+		if spell.data.id == "fireball":
+			fire = spell
+	var closest := _enemy(Vector3(0, 0, -4))
+	_enemy(Vector3(-10, 0, -9))
+	_enemy(Vector3(10, 0, -9))
+	await _frames(55)
+	_expect(game.spellbook.spells[0].target == closest and fire.target != closest and is_instance_valid(fire.target),
+		"a recruit can choose a farther enemy when the starter is aiming at the nearest one")
+	var target: Enemy = fire.target
+	if is_instance_valid(target):
+		target.global_position.z += 3.0
+		await _frames(2)
+		_expect(fire.target == target and _faces_target(fire), "a mage tracks its moving target while its attack recharges")
+		fire.clock = 0.0
+		await _frames(2)
+		var shots := get_nodes_in_group("spell_shots")
+		var aim := Vector2(target.global_position.x - fire.caster.global_position.x, target.global_position.z - fire.caster.global_position.z).normalized()
+		_expect(shots.any(func(shot: Node) -> bool:
+			return shot.shooter == fire.caster and Vector2(shot.direction.x, shot.direction.z).normalized().dot(aim) > 0.99),
+			"Fireball travels toward the enemy the Fire Mage is facing")
+	await _clear_enemies()
+	var dark_at: Vector3 = game.party.members[4].global_position
+	var shared := _enemy(dark_at - game.player.global_position + Vector3(0, 0, 1.6))
+	await _frames(55)
+	_expect(game.spellbook.spells.all(func(spell: Dictionary) -> bool: return spell.target == shared and _faces_target(spell)),
+		"all four mages can face a shared target when it is the only enemy in reach")
+
+func _faces_target(spell: Dictionary) -> bool:
+	var facing: Vector3 = -spell.caster.model.global_basis.z
+	var offset: Vector3 = spell.target.global_position - spell.caster.global_position
+	return Vector2(facing.x, facing.z).dot(Vector2(offset.x, offset.z).normalized()) > 0.99
 
 func _test_auras() -> void:
 	game.spellbook.set_party_level(6)

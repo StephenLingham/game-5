@@ -14,7 +14,7 @@ Start in the circular **Mage Hall**. Walk up to an unlocked mage and press **F**
 | Lightning | 16 violet crystals | Lightning Bolt | +1 team projectile or orb every 3 levels | Thunder Judgment deals 50% of every enemy's maximum HP |
 | Dark | 20 amber crystals | Spinning Orbs | +1 team bounce every 3 levels | Soul Reap marks and executes one random enemy |
 
-Enter an arena with your starter and their signature weapon. Collect XP orbs to open the level-up shop. Recruit up to three teammates from your unlocked roster or upgrade the weapons your team already carries. Each recruit brings their own rank-one weapon and a party-wide aura. The mages share movement, health, and XP, and each aims from their place in the formation. Weapons can reach rank 10, and stat cards roll from Common to Legendary.
+Enter an arena with your starter and their signature weapon. Collect XP orbs to open the level-up shop. Recruit up to three teammates from your unlocked roster or upgrade the weapons your team already carries. Each recruit brings their own rank-one weapon and a party-wide aura. The mages share movement, health, and XP. With four mages, the newest recruit stands in the middle of a triangle. Each mage faces their target, and the team spreads its aim across enemies within reach. Weapons can reach rank 10, and stat cards roll from Common to Legendary.
 
 Use **1** for your starter's ultimate and **2–4** for your recruits' ultimates in the order they joined. Press **Q** to cast all ready ultimates together. Each mage's ultimate starts charging when they join and becomes ready after 24 seconds. Each one cools down independently.
 
