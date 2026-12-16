@@ -21,7 +21,6 @@ enum Menu { CLOSED, LEVEL_UP, PAUSE, RESULTS, RESET, CLEARING, EXITED }
 
 var progress_path := "user://armory_progress.cfg"
 var balances: Array[int] = [0, 0, 0, 0]
-var costs_remaining: Array[int] = []
 var open_arenas := 1
 var mage_costs: Array[int] = []
 var starter_mage := 0
@@ -62,7 +61,6 @@ var pending_offers: Array[Dictionary] = []
 var shop_can_reroll := false
 var rarity_rng := RandomNumberGenerator.new()
 
-var active_pad := -1
 var active_mage_pad := -1
 var spend_clock := 0.0
 var purse_label: Label3D
@@ -95,8 +93,6 @@ func _build_world() -> void:
 	purse_label.position.y = 2.64
 	purse_label.hide()
 	player.add_child(purse_label)
-	for index in Region.PAD_POSITIONS.size():
-		_refresh_pad(index)
 	for index in Rules.MAGES.size():
 		_refresh_mage(index)
 	player.set_mage_color(Rules.MAGES[starter_mage].color)
@@ -128,11 +124,6 @@ func _physics_process(delta: float) -> void:
 		var was_fighting := visit != null
 		var was_practice := world.is_lab_room(arena_room)
 		_end_visit()
-		if active_pad >= 0:
-			var previous := active_pad
-			active_pad = -1
-			_refresh_pad(previous)
-			purse_label.hide()
 		if active_mage_pad >= 0:
 			active_mage_pad = -1
 			purse_label.hide()
@@ -147,9 +138,7 @@ func _physics_process(delta: float) -> void:
 			hud.flash(title, leader.color)
 		elif was_fighting and not was_practice:
 			hud.flash("Left the arena. Collected crystals are saved.")
-	if arena == ARMORY:
-		_update_armory(delta)
-	elif arena == MAGE_HALL:
+	if arena == MAGE_HALL:
 		_update_mage_hall(delta)
 	elif visit != null:
 		_update_arena(delta)
@@ -238,7 +227,7 @@ func _show_location() -> void:
 	hud.hide_notice()
 	match arena:
 		ARMORY:
-			hud.set_location("Spell Shop", false, HUD.GOLD)
+			hud.set_location("Crossroads", false, HUD.GOLD)
 		GROUNDS:
 			hud.set_location("Arena Grounds", false, HUD.GOLD)
 		LAYOUT_LAB:
@@ -270,7 +259,6 @@ func _reset_run() -> void:
 	requested_ultimates.clear()
 	won = false
 	pending_offers.clear()
-	active_pad = -1
 	active_mage_pad = -1
 	spend_clock = 0.0
 
@@ -296,7 +284,7 @@ func _update_mage_hall(delta: float) -> void:
 		spend_clock = 0.69
 		purse_label.hide()
 	if index < 0:
-		hud.set_status("Choose a starter  ·  Portal to Spell Shop & Arenas")
+		hud.set_status("Choose a starter  ·  Unlocked mages can join at level-up")
 		return
 	var mage: Dictionary = Rules.MAGES[index]
 	if _mage_unlocked(index):
@@ -322,45 +310,6 @@ func _update_mage_hall(delta: float) -> void:
 		hud.flash("%s unlocked  ·  Press F to choose" % mage.name, mage.color)
 	_save_progress()
 
-func _update_armory(delta: float) -> void:
-	var pad := _pad_at(player.position)
-	if pad != active_pad:
-		var previous := active_pad
-		active_pad = pad
-		if previous >= 0:
-			_refresh_pad(previous)
-		purse_label.hide()
-		if pad >= 0:
-			_refresh_pad(pad)
-			spend_clock = 0.69
-			if costs_remaining[pad] > 0 and balances[Rules.WEAPONS[pad].currency] > 0:
-				_show_purse(Rules.WEAPONS[pad].currency)
-	if pad < 0:
-		hud.set_status("")
-		return
-	var weapon: Dictionary = Rules.WEAPONS[pad]
-	var currency: int = weapon.currency
-	if costs_remaining[pad] == 0:
-		hud.set_status("%s  ·  %s" % [weapon.name, weapon.description])
-	elif balances[currency] == 0:
-		hud.set_status("%s  ·  Need %d more %s crystals" % [weapon.name, costs_remaining[pad], Rules.CRYSTAL_NAMES[currency].to_lower()])
-	else:
-		hud.set_status("%s  ·  Paying %d %s crystals" % [weapon.name, costs_remaining[pad], Rules.CRYSTAL_NAMES[currency].to_lower()])
-		spend_clock -= delta
-		if spend_clock <= 0.0:
-			spend_clock += Rules.CRYSTAL_SPEND_INTERVAL
-			_spend_crystal(pad, currency)
-
-func _pad_at(at: Vector3) -> int:
-	for index in Region.PAD_POSITIONS.size():
-		var offset: Vector3 = at - Region.PAD_POSITIONS[index]
-		if maxf(absf(offset.x), absf(offset.z)) < Rules.ARMORY_PAD_SIZE * 0.5:
-			return index
-	return -1
-
-func _refresh_pad(index: int) -> void:
-	world.update_pad(index, costs_remaining[index], active_pad == index)
-
 func _show_purse(currency: int) -> void:
 	purse_label.text = str(balances[currency])
 	purse_label.modulate = Rules.CRYSTAL_COLORS[currency]
@@ -370,15 +319,6 @@ func _show_purse(currency: int) -> void:
 	purse_label.scale = Vector3.ONE * 1.20
 	purse_tween = purse_label.create_tween()
 	purse_tween.tween_property(purse_label, "scale", Vector3.ONE, 0.15)
-
-func _spend_crystal(pad: int, currency: int) -> void:
-	costs_remaining[pad] -= 1
-	_pay_crystal(currency, Region.PAD_POSITIONS[pad])
-	_refresh_pad(pad)
-	if costs_remaining[pad] == 0:
-		var weapon: Dictionary = Rules.WEAPONS[pad]
-		hud.flash("%s unlocked" % weapon.name, weapon.color)
-	_save_progress()
 
 func _pay_crystal(currency: int, destination: Vector3) -> void:
 	balances[currency] -= 1
@@ -603,14 +543,12 @@ func _end_guardian_rally() -> void:
 func _crystal_budget(currency: int) -> int:
 	var cheapest := 0
 	var highest := 0
-	var prices := Rules.WEAPONS + Rules.MAGES
-	var remaining := costs_remaining + mage_costs
-	for index in prices.size():
-		var item: Dictionary = prices[index]
-		if item.currency == currency:
-			highest = maxi(highest, item.cost)
-			if remaining[index] > 0 and (cheapest == 0 or item.cost < cheapest):
-				cheapest = item.cost
+	for index in Rules.MAGES.size():
+		var mage: Dictionary = Rules.MAGES[index]
+		if mage.currency == currency:
+			highest = maxi(highest, mage.cost)
+			if not _mage_unlocked(index) and (cheapest == 0 or mage.cost < cheapest):
+				cheapest = mage.cost
 	return cheapest if cheapest > 0 else highest
 
 func _drop_crystals(amount: int, at: Vector3) -> void:
@@ -720,20 +658,12 @@ func _update_arena_hud() -> void:
 	hud.set_vitals(health, level, xp, xp_goal)
 	hud.set_ultimates(team, ultimates)
 
-func _unlocked_spells() -> Array[int]:
-	var unlocked: Array[int] = []
-	for index in Region.PAD_POSITIONS.size():
-		if costs_remaining[index] == 0:
-			unlocked.append(index)
-	return unlocked
-
 func _check_level_up() -> void:
 	if menu != Menu.CLOSED or visit == null or not player.alive:
 		return
 	var recruits := _available_recruits()
-	var new_spells := _available_new_spells(recruits)
 	var upgrades := spellbook.available_upgrades()
-	if recruits.is_empty() and new_spells.is_empty() and upgrades.is_empty():
+	if recruits.is_empty() and upgrades.is_empty():
 		xp_goal = Rules.CAMPAIGN_MAX_RANK_XP + _team_xp_increase()
 		if xp >= xp_goal:
 			@warning_ignore("integer_division")
@@ -750,10 +680,9 @@ func _check_level_up() -> void:
 	spellbook.set_party_level(level)
 	xp_goal = mini(xp_goal + Rules.CAMPAIGN_XP_LEVEL_STEP, Rules.CAMPAIGN_XP_LEVEL_CAP + _team_xp_increase())
 	_update_arena_hud()
-	_open_menu(Menu.LEVEL_UP, "Level %d" % level, "Mages %d/%d  ·  Spells %d/%d" % [
-		team.size(), Rules.MAX_TEAM_SIZE, spellbook.spells.size(), Rules.MAX_WEAPONS])
+	_open_menu(Menu.LEVEL_UP, "Level %d" % level, "Mages %d/%d" % [team.size(), Rules.MAX_TEAM_SIZE])
 	shop_can_reroll = true
-	_roll_offers(recruits, new_spells, upgrades)
+	_roll_offers(recruits, upgrades)
 	_show_shop_offers()
 	hud.add_shop_controls(_reroll_shop, _skip_shop)
 	hud.show_stats(spellbook, level, health)
@@ -769,14 +698,6 @@ func _available_recruits() -> Array[int]:
 				recruits.append(index)
 	return recruits
 
-func _available_new_spells(recruits: Array[int]) -> Array[int]:
-	var reserved := mini(recruits.size(), Rules.MAX_TEAM_SIZE - team.size())
-	if spellbook.spells.size() + reserved >= Rules.MAX_WEAPONS:
-		return []
-	var starter_weapons := recruits.map(func(index: int) -> int: return Rules.MAGES[index].weapon)
-	return _unlocked_spells().filter(func(index: int) -> bool:
-		return not spellbook.has_spell(index) and index not in starter_weapons)
-
 func _show_shop_offers() -> void:
 	hud.clear_options()
 	for index in pending_offers.size():
@@ -785,10 +706,6 @@ func _show_shop_offers() -> void:
 			var mage: Dictionary = Rules.MAGES[offer.mage]
 			var description := "%s  ·  Aura  %s\n[%d] %s" % [Rules.WEAPONS[mage.weapon].name, mage.passive, offer.mage + 1, mage.ultimate]
 			hud.add_option(mage.name, description, mage.color, _apply_offer.bind(index), "Recruit")
-			continue
-		if offer.has("weapon"):
-			var weapon: Dictionary = Rules.WEAPONS[offer.weapon]
-			hud.add_option(weapon.name, weapon.description, Color.WHITE, _apply_offer.bind(index), "New spell")
 			continue
 		var spell: Dictionary = offer.spell
 		var stat: String = offer.stat
@@ -804,32 +721,25 @@ func _reroll_shop() -> void:
 		return
 	shop_can_reroll = false
 	hud.mark_reroll_used()
-	var recruits := _available_recruits()
-	_roll_offers(recruits, _available_new_spells(recruits), spellbook.available_upgrades())
+	_roll_offers(_available_recruits(), spellbook.available_upgrades())
 	_show_shop_offers()
 
 func _skip_shop() -> void:
 	if menu == Menu.LEVEL_UP:
 		_close_shop()
 
-func _roll_offers(recruits: Array[int], new_spells: Array[int], upgrades: Array[Dictionary]) -> void:
+func _roll_offers(recruits: Array[int], upgrades: Array[Dictionary]) -> void:
 	recruits.shuffle()
-	new_spells.shuffle()
 	upgrades.shuffle()
 	if not pending_offers.is_empty():
 		# Prefer cards that were absent from the previous roll, within each offer type.
-		var previous_weapons := {}
 		var previous_mages := {}
 		var previous_stats := {}
 		for offer in pending_offers:
 			if offer.has("mage"):
 				previous_mages[offer.mage] = true
-			elif offer.has("weapon"):
-				previous_weapons[offer.weapon] = true
 			else:
 				previous_stats[[offer.spell.data.id, offer.stat]] = true
-		new_spells = new_spells.filter(func(index: int) -> bool: return not previous_weapons.has(index)) \
-			+ new_spells.filter(func(index: int) -> bool: return previous_weapons.has(index))
 		recruits = recruits.filter(func(index: int) -> bool: return not previous_mages.has(index)) \
 			+ recruits.filter(func(index: int) -> bool: return previous_mages.has(index))
 		upgrades = upgrades.filter(func(offer: Dictionary) -> bool: return not previous_stats.has([offer.spell.data.id, offer.stat])) \
@@ -838,11 +748,7 @@ func _roll_offers(recruits: Array[int], new_spells: Array[int], upgrades: Array[
 	var recruit_count := mini(recruits.size(), 2 if not upgrades.is_empty() else 3)
 	for index in recruit_count:
 		pending_offers.append({"mage": recruits[index]})
-	var available := 3 - recruit_count
-	var new_count := mini(new_spells.size(), maxi(1, available - upgrades.size()) if available > 0 and recruit_count < 2 else 0)
-	for index in new_count:
-		pending_offers.append({"weapon": new_spells[index]})
-	for offer: Dictionary in upgrades.slice(0, available - new_count):
+	for offer: Dictionary in upgrades.slice(0, 3 - recruit_count):
 		var rarity := Rules.upgrade_rarity(rarity_rng.randi_range(0, 99))
 		offer.rarity = rarity
 		offer.value = spellbook.next_stat(offer.spell, offer.stat, rarity)
@@ -857,8 +763,6 @@ func _apply_offer(choice: int) -> void:
 		_add_mage_to_visit(offer.mage)
 		xp_goal += Rules.CAMPAIGN_XP_PER_TEAMMATE
 		hud.flash("%s joined  ·  %s" % [mage.name, mage.passive], mage.color)
-	elif offer.has("weapon"):
-		spellbook.equip(offer.weapon)
 	else:
 		spellbook.apply_upgrade(offer)
 	health = minf(Rules.PLAYER_MAX_HEALTH, health + Rules.CAMPAIGN_LEVEL_HEAL)
@@ -872,9 +776,9 @@ func _close_shop() -> void:
 	_check_level_up.call_deferred()
 
 func _show_pause() -> void:
-	var description := "Crystals, mage unlocks, and spell purchases save as you play."
+	var description := "Crystals, mage unlocks, and arena progress save as you play."
 	if world.is_lab_room(arena_room) or arena == LAYOUT_LAB:
-		description = "Practice runs use your unlocked roster and spells. Practice rewards stay in the lab."
+		description = "Practice runs use your unlocked roster. Practice rewards stay in the lab."
 	_open_menu(Menu.PAUSE, "Paused", description)
 	hud.add_option("Resume", "Continue playing", HUD.PAPER, _close_menu)
 	if arena < 0:
@@ -902,7 +806,7 @@ func _restart_web() -> void:
 	get_tree().reload_current_scene.call_deferred()
 
 func _confirm_reset(error := "") -> void:
-	var description := "This clears your crystals, mage purchases,\nspell purchases, and arena unlocks. It cannot be undone."
+	var description := "This clears your crystals, mage unlocks,\nand arena unlocks. It cannot be undone."
 	if not error.is_empty():
 		description += "\n\n" + error
 	_open_menu(Menu.RESET, "Start over?", description)
@@ -917,7 +821,7 @@ func _reset_progress() -> void:
 	var result := fresh_save.save(progress_path)
 	if result != OK:
 		_confirm_reset("Couldn't reset your save. Try again or cancel.")
-		push_warning("Could not reset spell shop progress: %s" % error_string(result))
+		push_warning("Could not reset campaign progress: %s" % error_string(result))
 		return
 	_load_progress()
 	_reset_run()
@@ -964,20 +868,6 @@ func _load_progress() -> void:
 		if mage.id == saved_starter and _mage_unlocked(index):
 			starter_mage = index
 	team.assign([starter_mage])
-	costs_remaining.clear()
-	for weapon in Rules.WEAPONS:
-		var cost: int = weapon.cost
-		var previous_name: String = "Frost Shard" if weapon.id == "frost_bolt" else weapon.name
-		var saved_cost := cost
-		if data.has_section_key("weapons", previous_name):
-			var old_cost := cost
-			if weapon.id == "frost_bolt":
-				old_cost = 20
-			elif weapon.id == "arcane_bolt":
-				old_cost = 24
-			var old_remaining: int = data.get_value("weapons", previous_name)
-			saved_cost = 0 if old_remaining <= 0 else cost - (old_cost - old_remaining)
-		costs_remaining.append(clampi(int(data.get_value("spells", weapon.id, saved_cost)), 0, cost))
 
 func _save_progress() -> void:
 	var data := ConfigFile.new()
@@ -987,8 +877,6 @@ func _save_progress() -> void:
 	data.set_value("mages", "starter", Rules.MAGES[starter_mage].id)
 	for index in mage_costs.size():
 		data.set_value("mage_prices", Rules.MAGES[index].id, mage_costs[index])
-	for index in costs_remaining.size():
-		data.set_value("spells", Rules.WEAPONS[index].id, costs_remaining[index])
 	var result := data.save(progress_path)
 	if result != OK:
-		push_warning("Could not save spell shop progress: %s" % error_string(result))
+		push_warning("Could not save campaign progress: %s" % error_string(result))

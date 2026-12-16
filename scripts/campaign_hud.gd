@@ -77,7 +77,7 @@ func _ready() -> void:
 	slots.add_theme_constant_override("h_separation", 10)
 	slots.add_theme_constant_override("v_separation", 3)
 	weapon_panel.add_child(slots)
-	for index in Rules.MAX_WEAPONS:
+	for index in Rules.MAX_TEAM_SIZE:
 		weapon_slots.append(_label(slots, "", 14, PAPER))
 
 	status_panel = _corner_panel(Control.PRESET_CENTER_BOTTOM, Vector2(-265, -103), Vector2(530, 43))

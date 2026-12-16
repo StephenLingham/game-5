@@ -13,20 +13,11 @@ const ARENA_ENTRIES := [
 	Vector3(-AVENUE_HALF, 0, -40), Vector3(AVENUE_HALF, 0, -40),
 	Vector3(-AVENUE_HALF, 0, -70), Vector3(AVENUE_HALF, 0, -70),
 ]
-const PAD_POSITIONS := [
-	Vector3(-5.4, 0, 5.2), Vector3(5.4, 0, 5.2), Vector3(10.8, 0, 5.2), Vector3(-5.4, 0, 0), Vector3(10.8, 0, 0),
-	Vector3(-10.8, 0, -5.2), Vector3(10.8, 0, -5.2), Vector3(-10.8, 0, 0), Vector3(-5.4, 0, -5.2), Vector3(5.4, 0, -5.2),
-]
-const PAD_STONE := Color("5e4d89")
-const SHOP_PORTAL := Vector3(0.0, 0.0, 12.3)
+const LAB_PORTAL := Vector3(0.0, 0.0, 12.3)
 const HALL_PORTAL := Vector3(-6.8, 0.0, 12.3)
 const PORTAL_RADIUS := 1.45
 
 var locked_gates: Dictionary = {}
-var pad_counts: Array[Label3D] = []
-var pad_states: Array[Label3D] = []
-var pad_rims: Array[MeshInstance3D] = []
-var pad_gems: Array[MeshInstance3D] = []
 var material_cache: Dictionary = {}
 var mage_hall: MageHall
 
@@ -40,7 +31,7 @@ func build_grounds(open_arenas: int) -> void:
 	mage_hall = MageHall.new()
 	add_child(mage_hall)
 	_add_portal(HALL_PORTAL, "MAGE HALL")
-	_add_portal(MageHall.EXIT, "SPELL SHOP & ARENAS")
+	_add_portal(MageHall.EXIT, "CROSSROADS & ARENAS")
 
 static func arena_center(index: int) -> Vector3:
 	var entry: Vector3 = ARENA_ENTRIES[index]
@@ -87,7 +78,7 @@ func portal_destination(at: Vector3) -> Vector3:
 		return MageHall.SPAWN
 	if flat.distance_squared_to(MageHall.EXIT) <= PORTAL_RADIUS * PORTAL_RADIUS:
 		return HALL_PORTAL + Vector3(0, 0.04, -3.3)
-	if flat.distance_squared_to(SHOP_PORTAL) <= PORTAL_RADIUS * PORTAL_RADIUS:
+	if flat.distance_squared_to(LAB_PORTAL) <= PORTAL_RADIUS * PORTAL_RADIUS:
 		return Radial.CENTER + Vector3(0.0, 0.04, 5.0)
 	if flat.distance_squared_to(Radial.CENTER) <= PORTAL_RADIUS * PORTAL_RADIUS:
 		return Vector3(0.0, 0.04, 8.15)
@@ -101,8 +92,8 @@ func _build_layout_lab() -> void:
 	for sector in Radial.DOOR_COUNT:
 		var stage: Dictionary = Rules.ARENAS[room_stage(ARENA_ENTRIES.size() + sector)]
 		_add_arch(Radial.door_center(sector, GATE_HALF_WIDTH), sector * Radial.SECTOR_ANGLE, "", "", stage.accent)
-	_add_portal(SHOP_PORTAL, "LAYOUT LAB")
-	_add_portal(Radial.CENTER, "SPELL SHOP")
+	_add_portal(LAB_PORTAL, "LAYOUT LAB")
+	_add_portal(Radial.CENTER, "CROSSROADS")
 
 func _add_portal(at: Vector3, title: String) -> void:
 	var color := Color("dab4ff")
@@ -114,7 +105,7 @@ func _add_portal(at: Vector3, title: String) -> void:
 func _build_armory() -> void:
 	var half := Rules.ARMORY_HALF
 	_build_room(self, half, Color("d8cde4"), Color("f4dabc"), 0)
-	_add_arch(Vector3.FORWARD * half, 0, "", "SPELL SHOP", Color("ffe093"))
+	_add_arch(Vector3.FORWARD * half, 0, "", "CROSSROADS", Color("ffe093"))
 	_tiled_floor(half, 4.8, Color("bfa5cf"), Color("a68db7"))
 	_box(Vector3(4.5, 0.018, 28.0), Vector3(0, 0.036, -1.0), Color("8c67ad"))
 	for edge in [-2.21, 2.21]:
@@ -128,8 +119,6 @@ func _build_armory() -> void:
 	for side in [-1, 1]:
 		_shelf(Vector3(9 * side, 0, -12.4), side)
 		_shelf(Vector3(5 * side, 0, -12.4), side)
-	for index in PAD_POSITIONS.size():
-		_build_pad(index)
 
 func _build_avenue() -> void:
 	var start := -Rules.ARMORY_HALF
@@ -344,32 +333,6 @@ func unlock_arena(index: int) -> void:
 	var grate: Node3D = locked_gates[index]
 	locked_gates.erase(index)
 	grate.queue_free()
-
-func _build_pad(index: int) -> void:
-	var weapon: Dictionary = Rules.WEAPONS[index]
-	var size := Rules.ARMORY_PAD_SIZE
-	var pad := Node3D.new()
-	pad.position = PAD_POSITIONS[index]
-	add_child(pad)
-	pad_rims.append(_live_box(Vector3(size, 0.06, size), Vector3(0, 0.025, 0), weapon.color.darkened(0.26), pad))
-	_box(Vector3(size - 0.17, 0.075, size - 0.17), Vector3(0, 0.029, 0), PAD_STONE, pad)
-	Art.ring(pad, Vector3(0, 0.078, -0.15), 0.59, 0.037, weapon.color)
-	pad_gems.append(Art.gem(pad, Vector3(0, 0.46, -0.15), Vector3(0.49, 0.67, 0.49), weapon.color, true))
-	var title := _word(pad, weapon.name.to_upper(), Vector3(0, 0.075, -1.04), weapon.color, 0.0092)
-	title.rotation.x = -PI * 0.5
-	var count := _word(pad, "", Vector3(0, 0.076, 0.66), Rules.CRYSTAL_COLORS[weapon.currency], 0.023)
-	count.rotation.x = -PI * 0.5
-	pad_counts.append(count)
-	var state := _word(pad, "", Vector3(0, 0.077, 1.37), Color("e5d9ec"), 0.0075)
-	state.rotation.x = -PI * 0.5
-	pad_states.append(state)
-
-func update_pad(index: int, remaining: int, active: bool) -> void:
-	var weapon: Dictionary = Rules.WEAPONS[index]
-	pad_counts[index].text = str(remaining) if remaining > 0 else ""
-	pad_states[index].text = "UNLOCKED" if remaining == 0 else "%s CRYSTALS" % Rules.CRYSTAL_NAMES[weapon.currency].to_upper()
-	pad_rims[index].material_override = _material(weapon.color if active else weapon.color.darkened(0.28), true)
-	pad_gems[index].material_override = _material(weapon.color if active or remaining == 0 else weapon.color.darkened(0.30), true)
 
 func word(text: String, color: Color, pixel_size: float) -> Label3D:
 	var label := Label3D.new()

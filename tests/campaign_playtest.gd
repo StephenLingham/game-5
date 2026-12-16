@@ -9,11 +9,8 @@ var mode := "runner"
 var stage := 0
 var random_seed := 1337
 var capture := false
-var bought := false
-var green_unlocks := -1
-var unlocked_ids := PackedStringArray()
 var starter_id := ""
-var team_ids := PackedStringArray()
+var roster_ids := PackedStringArray()
 var use_ultimates := true
 var lowest := 100.0
 var peak := 0
@@ -29,16 +26,10 @@ func _initialize() -> void:
 			random_seed = int(arg.get_slice("=", 1))
 		elif arg.begins_with("--pilot="):
 			mode = arg.get_slice("=", 1)
-		elif arg == "--bought":
-			bought = true
-		elif arg.begins_with("--green-unlocks="):
-			green_unlocks = clampi(int(arg.get_slice("=", 1)), 0, 3)
-		elif arg.begins_with("--unlocked="):
-			unlocked_ids = arg.get_slice("=", 1).split(",", false)
 		elif arg.begins_with("--starter="):
 			starter_id = arg.get_slice("=", 1)
 		elif arg.begins_with("--team="):
-			team_ids = arg.get_slice("=", 1).split(",", false)
+			roster_ids = arg.get_slice("=", 1).split(",", false)
 		elif arg == "--no-ultimates":
 			use_ultimates = false
 		elif arg == "--capture":
@@ -51,34 +42,32 @@ func _run() -> void:
 	game.progress_path = "user://spellgarden_playtest_%d_%d_%d.cfg" % [stage, random_seed, Time.get_ticks_usec()]
 	var progress := ConfigFile.new()
 	progress.set_value("arenas", "open", stage + 1)
-	progress.set_value("mages", "starter", "fire" if team_ids.is_empty() else team_ids[0])
+	if starter_id.is_empty():
+		starter_id = "fire" if roster_ids.is_empty() else roster_ids[0]
+	progress.set_value("mages", "starter", starter_id)
 	for mage in Rules.MAGES:
-		progress.set_value("mage_prices", mage.id, 0 if mage.id in team_ids else mage.cost)
-	progress.save(game.progress_path)
+		progress.set_value("mage_prices", mage.id, 0 if mage.id in roster_ids else mage.cost)
+	var save_error := progress.save(game.progress_path)
+	if save_error != OK:
+		push_error("Couldn't create the playtest save: %s" % error_string(save_error))
+		quit(1)
+		return
 	root.add_child(game)
 	current_scene = game
 	await physics_frame
 	game.rarity_rng.seed = random_seed
-	var unlocked_pools := [[0, 1] if bought else [0], [0, 1, 2, 4], [1, 2, 3, 7], [6, 7, 8, 9] if bought else [1, 3, 5, 9]]
-	if green_unlocks >= 0:
-		unlocked_pools[0] = [0, 1, 2, 4].slice(0, green_unlocks + 1)
-	var starter := -1
-	for index in Rules.WEAPONS.size():
-		if (index in unlocked_pools[stage] if unlocked_ids.is_empty() else Rules.WEAPONS[index].id in unlocked_ids):
-			game.costs_remaining[index] = 0
-		if Rules.WEAPONS[index].id == starter_id and game.costs_remaining[index] == 0:
-			starter = index
-	if not starter_id.is_empty() and starter < 0:
-		push_error("Pilot starter must be unlocked")
+	if Rules.MAGES[game.starter_mage].id != starter_id:
+		push_error("Pilot starter must be an unlocked mage")
 		DirAccess.remove_absolute(game.progress_path)
 		quit(1)
 		return
 	game.player.position = Region.arena_center(stage) + Vector3.UP * 0.04
 	await _frames(3)
-	if starter >= 0:
-		game.spellbook.loadout([starter])
-		game.player.set_weapon_color(Rules.WEAPONS[starter].color)
-		game.hud.set_weapons(game.spellbook.spells)
+	if game.visit == null:
+		push_error("Couldn't enter the playtest arena")
+		DirAccess.remove_absolute(game.progress_path)
+		quit(1)
+		return
 	var starters := game.spellbook.spells.map(func(spell: Dictionary) -> String: return spell.data.name)
 	print("Arena %d / seed %d / %s / %s" % [stage + 1, random_seed, mode, ", ".join(starters)])
 	for tick in 60 * (int(Rules.CAMPAIGN_DURATION) + 5):
@@ -139,7 +128,7 @@ func _choose_upgrade() -> void:
 	var best := -INF
 	for option in game.pending_offers.size():
 		var offer := game.pending_offers[option]
-		if offer.has("mage") or offer.has("weapon"):
+		if offer.has("mage"):
 			game.hud.choose_option(option)
 			return
 		var priority := float(pick_order.size() - pick_order.find(offer.stat))

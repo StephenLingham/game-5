@@ -1,12 +1,10 @@
 extends RefCounted
 
 const ARMORY_HALF := 15.0
-const ARMORY_PAD_SIZE := 3.5
 const CRYSTAL_SPEND_INTERVAL := 0.16
 const CRYSTAL_NAMES := ["Green", "Blue", "Violet", "Amber"]
 const CRYSTAL_KINDS := ["crystal_green", "crystal_blue", "crystal_violet", "crystal_amber"]
 const CRYSTAL_COLORS := [Color("a7ef64"), Color("80e4ff"), Color("e1afff"), Color("ffc170")]
-const MAX_WEAPONS := 4
 const MAX_WEAPON_LEVEL := 10
 const MAX_TEAM_SIZE := 4
 const MAGES := [
@@ -49,27 +47,27 @@ const SPELL_STAT_NAMES := {
 	"bounces": "Bounces", "size": "Size"
 }
 const WEAPONS := [
-	{"id": "zap", "name": "Zap", "description": "A quick spark at the nearest enemy", "color": Color("ffe295"), "cost": 0, "currency": 0, "range": 24.0, "speed": 66.0,
+	{"id": "zap", "name": "Zap", "color": Color("ffe295"), "range": 24.0, "speed": 66.0,
 		"stats": {"damage": [55.0, 23.0], "crit": [0.08, 0.13], "rate": [1.9, 0.50]}},
-	{"id": "fireball", "name": "Fireball", "description": "Explodes in a burst on impact", "color": Color("ffa276"), "cost": 12, "currency": 0, "range": 24.0, "speed": 40.0,
+	{"id": "fireball", "name": "Fireball", "color": Color("ffa276"), "range": 24.0, "speed": 40.0,
 		"stats": {"damage": [36.0, 16.0], "crit": [0.06, 0.11], "rate": [0.95, 0.25], "radius": [2.6, 0.62]}},
-	{"id": "arcane_missile", "name": "Arcane Missile", "description": "Homes in on separate targets", "color": Color("ffc0fa"), "cost": 24, "currency": 0, "range": 26.0, "speed": 36.0,
+	{"id": "arcane_missile", "name": "Arcane Missile", "color": Color("ffc0fa"), "range": 26.0, "speed": 36.0,
 		"stats": {"damage": [31.0, 12.0], "crit": [0.10, 0.11], "rate": [1.2, 0.29], "count": [2, 1]}},
-	{"id": "frost_bolt", "name": "Frost Bolt", "description": "Slows separate targets for 3s", "color": Color("9aeaff"), "cost": 16, "currency": 1, "range": 25.0, "speed": 48.0,
+	{"id": "frost_bolt", "name": "Frost Bolt", "color": Color("9aeaff"), "range": 25.0, "speed": 48.0,
 		"stats": {"damage": [32.0, 12.0], "crit": [0.06, 0.11], "rate": [1.1, 0.27], "count": [2, 1], "slow": [0.10, 0.09]}},
-	{"id": "spinning_orbs", "name": "Spinning Orbs", "description": "Orbits you and pushes foes away", "color": Color("f7dd7d"), "cost": 34, "currency": 0, "range": 4.1,
+	{"id": "spinning_orbs", "name": "Spinning Orbs", "color": Color("f7dd7d"), "range": 4.1,
 		"stats": {"damage": [56.0, 17.0], "crit": [0.08, 0.12], "spin": [0.57, 0.15], "orbs": [2, 1], "push": [6.0, 2.6]}},
-	{"id": "arcane_bolt", "name": "Arcane Bolt", "description": "Each bolt bounces between enemies", "color": Color("ddaaff"), "cost": 26, "currency": 2, "range": 24.0, "speed": 55.0,
+	{"id": "arcane_bolt", "name": "Arcane Bolt", "color": Color("ddaaff"), "range": 24.0, "speed": 55.0,
 		"stats": {"damage": [37.0, 13.0], "crit": [0.08, 0.11], "rate": [0.86, 0.19], "count": [1, 1], "bounces": [2, 1]}},
-	{"id": "fire_blast", "name": "Fire Blast", "description": "A large fire sphere pierces foes", "color": Color("ffb668"), "cost": 16, "currency": 3, "range": 26.0, "speed": 24.0,
+	{"id": "fire_blast", "name": "Fire Blast", "color": Color("ffb668"), "range": 26.0, "speed": 24.0,
 		"stats": {"damage": [63.0, 22.0], "crit": [0.06, 0.12], "rate": [0.73, 0.18], "size": [1.25, 0.37]}},
-	{"id": "ice_shard", "name": "Ice Shard", "description": "A fan of shards aimed at one target", "color": Color("b3e1ff"), "cost": 30, "currency": 1, "range": 24.0, "speed": 57.0,
+	{"id": "ice_shard", "name": "Ice Shard", "color": Color("b3e1ff"), "range": 24.0, "speed": 57.0,
 		"stats": {"damage": [27.0, 10.0], "crit": [0.10, 0.12], "rate": [1.16, 0.27], "count": [3, 2]}},
-	{"id": "tornado", "name": "Tornado", "description": "A whirlwind sweeps foes aside", "color": Color("b7f5dc"), "cost": 30, "currency": 3, "range": 22.0, "speed": 18.0,
+	{"id": "tornado", "name": "Tornado", "color": Color("b7f5dc"), "range": 22.0, "speed": 18.0,
 		"stats": {"damage": [45.0, 16.0], "crit": [0.06, 0.13], "rate": [0.77, 0.20], "push": [12.0, 3.3]}},
-	{"id": "arcane_field", "name": "Arcane Field", "description": "A circle of repeating damage", "color": Color("eea8f9"), "cost": 16, "currency": 2,
+	{"id": "arcane_field", "name": "Arcane Field", "color": Color("eea8f9"),
 		"stats": {"damage": [30.0, 9.0], "crit": [0.08, 0.12], "rate": [1.6, 0.36], "size": [3.8, 0.72]}},
-	{"id": "lightning_bolt", "name": "Lightning Bolt", "description": "Calls lightning down on separate enemies", "color": Color("fbe188"), "cost": 0, "currency": 3, "range": 25.0,
+	{"id": "lightning_bolt", "name": "Lightning Bolt", "color": Color("fbe188"), "range": 25.0,
 		"stats": {"damage": [46.0, 12.0], "crit": [0.10, 0.10], "rate": [0.80, 0.18], "count": [1, 1]}},
 ]
 const ARENAS := [

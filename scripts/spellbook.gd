@@ -45,7 +45,7 @@ func equip(index: int, owner: MageAvatar = null) -> void:
 			if owner != null:
 				entry.caster = owner
 			return
-	if spells.size() >= Rules.MAX_WEAPONS:
+	if spells.size() >= Rules.MAX_TEAM_SIZE:
 		return
 	var stats := {}
 	for stat in spell.stats:

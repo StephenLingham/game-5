@@ -34,15 +34,15 @@ func _run() -> void:
 	await _frames(6)
 	player.position = Vector3(0, 0.04, 8.15)
 	await _frames(3)
-	_expect(game.arena == Campaign.ARMORY and world.pad_counts.size() == 10 and world.locked_gates.size() == 3, "the shop and locked arena arches share the same world")
-	_expect(game._unlocked_spells() == [0] and game.open_arenas == 1, "a fresh save unlocks only Zap and Verdant Ruins")
+	_expect(game.arena == Campaign.ARMORY and game.hud.area_title.text == "Crossroads" and world.locked_gates.size() == 3, "the crossroads connects to the arena grounds")
+	_expect(game.mage_costs == [0, 12, 16, 16, 20] and game.open_arenas == 1, "a fresh save unlocks only Fire Mage and Verdant Ruins")
 	_press_key(KEY_L)
-	_expect(game.menu == Campaign.Menu.CLOSED and not paused, "L opens no loadout in the Spell Shop")
-	await _snapshot("shop")
+	_expect(game.menu == Campaign.Menu.CLOSED and not paused, "L opens no loadout at the crossroads")
+	await _snapshot("crossroads")
 	await _walk("move_forward", 24, func() -> bool: return false)
-	_expect(game.arena == Campaign.ARMORY and is_equal_approx(-player.velocity.z, Rules.PLAYER_WALK_SPEED), "the shop uses the full arena walking pace")
+	_expect(game.arena == Campaign.ARMORY and is_equal_approx(-player.velocity.z, Rules.PLAYER_WALK_SPEED), "the crossroads uses the full arena walking pace")
 	await _walk("move_forward", 330, func() -> bool: return game.arena == Campaign.GROUNDS)
-	_expect(game.arena == Campaign.GROUNDS and absf(player.position.z + Rules.ARMORY_HALF) < 0.3, "walking through the shop arch crosses into the grounds at the same position")
+	_expect(game.arena == Campaign.GROUNDS and absf(player.position.z + Rules.ARMORY_HALF) < 0.3, "walking through the crossroads arch crosses into the grounds at the same position")
 	await _walk("move_forward", 200, func() -> bool: return player.position.z < -27.0)
 	_expect(is_equal_approx(-player.velocity.z, Rules.PLAYER_WALK_SPEED), "the grounds use the full arena walking pace")
 	_press_key(KEY_L)
@@ -63,7 +63,7 @@ func _run() -> void:
 	await _snapshot("verdant")
 	player.rotation.y = 0.0
 	await _test_progression()
-	await _test_shop()
+	await _test_team_shop()
 	await _test_damage_numbers()
 	await _test_spells()
 	await _test_timing_and_crystals()
@@ -73,7 +73,6 @@ func _run() -> void:
 	_finish()
 
 func _test_progression() -> void:
-	game.spellbook.loadout([0])
 	_press_key(KEY_ESCAPE)
 	_expect(game.menu == Campaign.Menu.PAUSE and game.hud.actions.size() == 2, "the arena pause menu offers Resume and Exit Game")
 	_press_key(KEY_ESCAPE)
@@ -90,6 +89,7 @@ func _test_progression() -> void:
 	var rarity_names: Array[String] = []
 	for index in game.pending_offers.size():
 		var offer := game.pending_offers[index]
+		_expect(offer.has("stat") and offer.spell == game.spellbook.spells[0], "a fresh save offers upgrades only for the starter's Fireball")
 		var rarity: Dictionary = offer.rarity
 		rarity_names.append(rarity.name)
 		var labels := game.hud.actions[index].find_children("*", "Label", true, false)
@@ -143,7 +143,7 @@ func _test_progression() -> void:
 	_expect(game.balances[0] == balance and not game.won and game.open_arenas == 1, "leaving early keeps collected crystals and does not clear the arena")
 	await _walk("move_right", 190, func() -> bool: return game.player.position.x >= 0.0)
 	await _walk("move_back", 290, func() -> bool: return game.arena == Campaign.ARMORY)
-	_expect(game.arena == Campaign.ARMORY and absf(game.player.position.z + Rules.ARMORY_HALF) < 0.3, "the shop can be reached on foot through the same arch")
+	_expect(game.arena == Campaign.ARMORY and absf(game.player.position.z + Rules.ARMORY_HALF) < 0.3, "the crossroads can be reached on foot through the same arch")
 
 func _test_shop_controls() -> void:
 	game.health = Rules.PLAYER_MAX_HEALTH - 25.0
@@ -162,14 +162,14 @@ func _test_shop_controls() -> void:
 	var starting_stats: Dictionary = spell.stats.duplicate()
 	var original_rarities := game.pending_offers.map(func(offer: Dictionary) -> String: return offer.rarity.name)
 	_expect(reroll.text == "Reroll (1)" and not reroll.disabled and skip.text == "Skip", "the shop offers one reroll and Skip")
-	_expect(game.hud.dialog.get_child(1).text == "Mages 1/4  ·  Spells 1/4", "level-up shows both mage and spell slots")
+	_expect(game.hud.dialog.get_child(1).text == "Mages 1/4", "level-up shows how many mages are on the team")
 	game.rarity_rng.seed = 167
 	reroll.pressed.emit()
 	var rerolled_offers := game.pending_offers.duplicate()
 	_expect(reroll.disabled and reroll.text == "Reroll used" and game.hud.stats_panel == stats_panel, "reroll is spent and refreshes only the offers")
 	var rerolled_rarities := rerolled_offers.map(func(offer: Dictionary) -> String: return offer.rarity.name)
 	_expect(rerolled_rarities == ["Legendary", "Common", "Rare"] and rerolled_rarities != original_rarities,
-		"reroll redraws rarities even when the same stats are the only eligible offers")
+		"reroll redraws upgrade rarities")
 	var pulse := game.hud.actions[0].get_node("LegendaryPulse") as Panel
 	reroll.pressed.emit()
 	await _frames(25)
@@ -194,89 +194,86 @@ func _test_rarity_rules() -> void:
 		"every percentile maps to exactly one tier at the intended odds")
 	var common := Rules.upgrade_rarity(0)
 	var legendary := Rules.upgrade_rarity(99)
-	var zap: Dictionary = game.spellbook.spells[0]
-	_expect(game.spellbook.next_stat(zap, "damage", common) == 78.0, "Common preserves the original Zap damage upgrade")
+	var fireball: Dictionary = game.spellbook.spells[0]
+	_expect(game.spellbook.next_stat(fireball, "damage", common) == 52.0, "Common preserves the original Fireball damage upgrade")
 	var bolt := {"stats": {"bounces": 2.0, "crit": 0.74}, "data": Rules.WEAPONS[5]}
 	_expect(game.spellbook.next_stat(bolt, "bounces", legendary) == 5.0, "Legendary bounce upgrades use whole units")
 	_expect(game.spellbook.next_stat(bolt, "crit", legendary) == Rules.CRIT_CHANCE_CAP, "Legendary upgrades respect the crit cap")
 	var frost := {"stats": {"slow": 0.64}, "data": Rules.WEAPONS[3]}
 	_expect(game.spellbook.next_stat(frost, "slow", legendary) == 0.65, "Legendary upgrades respect the slow cap")
 
-func _test_shop() -> void:
+func _test_team_shop() -> void:
 	game.balances = [34, 16, 26, 30]
-	_expect(game._crystal_budget(0) == Rules.WEAPONS[1].cost, "the first Verdant budget covers Fireball")
-	var fireball := 1
-	game.player.position = game.world.PAD_POSITIONS[fireball] + Vector3.UP * 0.04
-	await _frames(56)
-	var partial := game.costs_remaining[fireball]
-	_expect(partial > 0 and partial < Rules.WEAPONS[fireball].cost, "holding position buys Fireball gradually with green crystals")
-	game.player.position = Vector3.ZERO
-	await _frames(20)
-	_expect(game.costs_remaining[fireball] == partial, "walking away retains the partial payment")
-	game.player.position = game.world.PAD_POSITIONS[fireball] + Vector3.UP * 0.04
-	await _frames(175)
-	_expect(game.costs_remaining[fireball] == 0 and game.balances == [22, 16, 26, 30], "Fireball consumes exactly 12 green crystals")
-	_expect(game._crystal_budget(0) == Rules.MAGES[1].cost, "the next Verdant budget covers the Frost Mage")
-	var bolt := 5
-	game.player.position = game.world.PAD_POSITIONS[bolt] + Vector3.UP * 0.04
-	await _frames(310)
-	_expect(game.costs_remaining[bolt] == 0 and game.balances == [22, 16, 0, 30], "Arcane Bolt can be purchased independently with violet crystals")
-	for index in [3, 4, 9]:
-		game.costs_remaining[index] = 0
+	game.player.position = Vector3(5.4, 0.04, 5.2)
+	game.player.velocity = Vector3.ZERO
+	await _frames(105)
+	_expect(game.balances == [34, 16, 26, 30], "the former weapon tile does not spend crystals")
+	for mage: Dictionary in Rules.MAGES:
+		if mage.cost > 0:
+			_expect(game._crystal_budget(mage.currency) == mage.cost, "the arena's crystal budget covers its mage")
+	var original_prices := game.mage_costs.duplicate()
+	for mage in [1, 3, 4]:
+		game.mage_costs[mage] = 0
 	await _enter_arena(0)
-	for attempt in 2:
-		var starter: Dictionary = game.spellbook.spells[0]
-		_expect(game.spellbook.spells.size() == 1 and starter.level == 1, "each visit starts with one rank-one spell")
-		_expect(starter.data.id == "fireball", "the selected mage keeps its starting weapon after other spell purchases")
-		if attempt == 0:
-			game._end_visit()
-			game._begin_visit()
-			await _frames(2)
-
 	var original: Dictionary = game.spellbook.spells[0]
+	_expect(game.team == [0] and game.spellbook.spells.size() == 1 and original.level == 1 and original.data.id == "fireball",
+		"having an unlocked roster still starts the visit with only the selected mage and its weapon")
 	original.level = Rules.MAX_WEAPON_LEVEL
 	game.wave_clock = 1000.0
-	for count in range(1, Rules.MAX_WEAPONS):
+	for count in range(1, Rules.MAX_TEAM_SIZE):
 		game._on_pickup("arena_xp", game.xp_goal)
 		await _frames(2)
-		_expect(game.menu == Campaign.Menu.LEVEL_UP and paused, "XP opens the in-arena shop with room for a weapon")
+		_expect(game.menu == Campaign.Menu.LEVEL_UP and paused, "XP opens the in-arena shop with room for a mage")
 		var candidates: Array[int] = []
 		for offer in game.pending_offers:
-			if offer.has("weapon"):
-				candidates.append(offer.weapon)
-				_expect(not offer.has("rarity"), "new spell cards spend no upgrade rarity roll")
-				_expect(game.costs_remaining[offer.weapon] == 0 and not game.spellbook.has_spell(offer.weapon), "shop offers only new unlocked spells")
-		_expect(not candidates.is_empty() and candidates.all(
-			func(index: int) -> bool: return candidates.count(index) == 1), "new spell cards are present and distinct")
+			if offer.has("mage"):
+				candidates.append(offer.mage)
+				_expect(not offer.has("rarity"), "recruit cards use no rarity roll")
+				_expect(game._mage_unlocked(offer.mage) and offer.mage not in game.team, "recruit offers come from unlocked mages outside the team")
+			else:
+				_expect(offer.has("stat") and offer.spell in game.spellbook.spells, "upgrade cards target a weapon owned by the current team")
+		_expect(candidates.size() == Rules.MAX_TEAM_SIZE - count and candidates.all(
+			func(index: int) -> bool: return candidates.count(index) == 1), "recruit cards are present and distinct")
 		if candidates.is_empty():
 			return
 		if count == 1:
-			_expect(candidates.size() == 3, "the shop still works when the starter is maxed")
-			await _snapshot("arena_spell_shop")
+			await _snapshot("arena_team_shop")
 			_press_key(KEY_1)
 		else:
-			_expect(game.pending_offers.size() == 3 and candidates.size() == 1, "open slots reserve one offer alongside upgrades")
+			_expect(game.pending_offers.size() == 3, "recruits and weapon upgrades share the shop")
 			game.hud.choose_option(0)
 		game.hud.choose_option(0)
-		_expect(game.spellbook.spells.size() == count + 1 and game.spellbook.has_spell(candidates[0]), "one selection equips exactly the displayed spell")
-		_expect(game.spellbook.spells[0] == original and game.spellbook.spells[-1].level == 1, "recruiting preserves the starter and adds a rank-one spell")
-		_expect(game.menu == Campaign.Menu.CLOSED and not paused and game.hud.weapon_slots[count].visible, "combat resumes and the HUD shows the new spell")
+		var recruit := candidates[0]
+		var weapon: Dictionary = game.spellbook.spells[-1]
+		_expect(game.team.size() == count + 1 and game.team[-1] == recruit and game.spellbook.spells.size() == game.team.size(),
+			"one selection adds exactly the displayed mage and its weapon")
+		_expect(game.spellbook.spells[0] == original and weapon.level == 1 and weapon.data == Rules.WEAPONS[Rules.MAGES[recruit].weapon]
+			and weapon.caster == game.party.members[recruit], "the recruit wields its own rank-one weapon")
+		_expect(game.menu == Campaign.Menu.CLOSED and not paused and game.hud.weapon_slots[count].visible, "combat resumes and the HUD shows the recruit's weapon")
+		if count == 1:
+			game._on_pickup("arena_xp", game.xp_goal)
+			await _frames(2)
+			var upgrade := game.pending_offers[-1]
+			_expect(upgrade.has("stat") and upgrade.spell == weapon, "the newly recruited mage's weapon can be upgraded at the next level")
+			game.hud.choose_option(game.pending_offers.size() - 1)
+			_expect(weapon.stats[upgrade.stat] == upgrade.value and weapon.level == 2, "the recruit's weapon gains the selected stat and rank")
 	game._on_pickup("arena_xp", game.xp_goal)
 	await _frames(2)
-	_expect(game.pending_offers.size() == 3 and game.pending_offers.all(func(offer: Dictionary) -> bool: return offer.has("stat")), "a full spell bar offers only stat upgrades")
+	_expect(game.pending_offers.size() == 3 and game.pending_offers.all(func(offer: Dictionary) -> bool: return offer.has("stat")), "a full team offers only stat upgrades")
 	game.hud.choose_option(0)
 	await _enter_arena(0)
 	_expect(game.spellbook.spells.size() == 1 and game.spellbook.spells[0].level == 1, "re-entering restores the selected mage's rank-one starter")
 	game.wave_clock = 1000.0
-	game._on_pickup("arena_xp", 156 * Rules.CAMPAIGN_XP_PER_KILL)
+	game._on_pickup("arena_xp", 230 * Rules.CAMPAIGN_XP_PER_KILL)
 	for choice in 39:
 		await _frames(2)
-		_expect(game.menu == Campaign.Menu.LEVEL_UP, "earned XP keeps each of the 39 spell decisions available")
+		_expect(game.menu == Campaign.Menu.LEVEL_UP, "earned XP keeps each of the 39 shop decisions available")
 		game.hud.choose_option(0)
 	await _frames(2)
 	_expect(game.level == 40 and game.menu == Campaign.Menu.CLOSED and game.spellbook.spells.size() == 4 and
 		game.spellbook.spells.all(func(spell: Dictionary) -> bool: return spell.level == Rules.MAX_WEAPON_LEVEL),
-		"156 regular kills supply enough XP to recruit three spells and max all four")
+		"230 regular kills supply enough XP to recruit three mages and max their four weapons")
+	game.mage_costs = original_prices
 
 func _test_damage_numbers() -> void:
 	await _encounter(0)
@@ -327,6 +324,7 @@ func _test_spells() -> void:
 	_expect(left.slow_timer == 0.0, "Frost Bolt slow expires")
 
 	await _encounter(4)
+	game.spellbook.orbit_angle = 0.0
 	var orb_target := _enemy(Vector3(Rules.WEAPONS[4].range, 0, 0))
 	await _frames(10)
 	_expect(orb_target.health < 500 and orb_target.velocity.x > 0, "a Spinning Orb deals damage and knocks an enemy outward")
@@ -375,6 +373,9 @@ func _encounter(index: int) -> void:
 	for group in ["enemies", "spell_shots", "pickups"]:
 		for node in get_nodes_in_group(group):
 			node.queue_free()
+	for child in game.visit.get_children():
+		if child is Label3D:
+			child.queue_free()
 	game.player.position = Region.arena_center(game.arena) + Vector3(0, 0.04, 10)
 	game.player.velocity = Vector3.ZERO
 	game.spellbook.mages.clear()
@@ -461,7 +462,7 @@ func _test_timing_and_crystals() -> void:
 	await _frames(5)
 	_expect(game.won and game.elapsed == 120.0 and game.open_arenas == 2 and paused and game.menu == Campaign.Menu.CLEARING, "surviving 2:00 with one spell is a real clear")
 	_expect(not game._mage_unlocked(1), "clearing Verdant pays crystals for the Mage Hall")
-	_expect(game.balances[0] == green + remaining and game.crystals_dropped == game.crystal_budget, "clear banks the distant drops and fills the one-weapon budget")
+	_expect(game.balances[0] == green + remaining and game.crystals_dropped == game.crystal_budget, "clear banks the distant drops and fills the mage crystal budget")
 	await _frames(15)
 	_expect(is_instance_valid(distant) and distant.global_position.distance_to(game.player.global_position) < start_distance, "distant crystals visibly fly toward the player during the clear")
 	await _snapshot("crystal_sweep")
@@ -541,22 +542,30 @@ func _test_save() -> void:
 	var reloaded := Campaign.new()
 	reloaded.progress_path = save_path
 	reloaded._load_progress()
-	_expect(reloaded.balances == game.balances and reloaded.costs_remaining == game.costs_remaining and reloaded.open_arenas == game.open_arenas, "purchases, portals, and crystal balances save")
+	_expect(reloaded.balances == game.balances and reloaded.open_arenas == game.open_arenas, "arena access and crystal balances save")
 	_expect(reloaded.mage_costs == game.mage_costs and reloaded.starter_mage == game.starter_mage, "mage purchases and starter selection persist")
 	var current := ConfigFile.new()
 	current.load(save_path)
-	_expect(not current.has_section("loadout"), "the arena build is never written to permanent progress")
+	_expect(not current.has_section("loadout") and not current.has_section("spells") and not current.has_section("weapons"), "the save contains no weapon progression")
 	reloaded.free()
 	var legacy := ConfigFile.new()
 	legacy.set_value("crystals", "crystal_green", 7)
 	legacy.set_value("arenas", "open", 3)
+	legacy.set_value("mages", "starter", "frost")
+	legacy.set_value("mage_prices", "frost", 0)
+	legacy.set_value("mage_prices", "arcane", 9)
+	legacy.set_value("spells", "arcane_bolt", 0)
 	legacy.set_value("weapons", "Frost Shard", 0)
 	legacy.set_value("weapons", "equipped", 3)
 	legacy.save(save_path)
 	reloaded = Campaign.new()
 	reloaded.progress_path = save_path
 	reloaded._load_progress()
-	_expect(reloaded._unlocked_spells() == [0, 3] and reloaded.open_arenas == 3 and reloaded.balances == [7, 0, 0, 0], "existing saves retain weapon unlocks, currency, and arena progress")
+	_expect(reloaded.team == [1] and reloaded.mage_costs == [0, 0, 9, 16, 20] and reloaded.open_arenas == 3 and reloaded.balances == [7, 0, 0, 0],
+		"existing saves retain unlocked mages, partial mage payments, the starter, currency and arena progress")
+	reloaded._save_progress()
+	current.load(save_path)
+	_expect(not current.has_section("spells") and not current.has_section("weapons"), "resaving drops the retired weapon purchases")
 	reloaded.free()
 
 func _test_reset(hall_spawn: Vector3) -> void:
@@ -578,15 +587,15 @@ func _test_reset(hall_spawn: Vector3) -> void:
 	await _frames(4)
 	_expect(game.menu == Campaign.Menu.CLOSED and not paused and game.arena == Campaign.MAGE_HALL, "confirming reset returns to the Mage Hall")
 	_expect(game.player.position.distance_to(hall_spawn) < 0.1 and game.open_arenas == 1 and game.world.locked_gates.size() == 3, "reset restores the starting position and arena gates")
-	var prices := Rules.WEAPONS.map(func(weapon: Dictionary) -> int: return weapon.cost)
-	_expect(game.costs_remaining == prices and game._unlocked_spells() == [0] and game.balances == [0, 0, 0, 0], "reset restores all weapon prices, the Zap unlock, and empty crystal balances")
+	var prices := Rules.MAGES.map(func(mage: Dictionary) -> int: return mage.cost)
+	_expect(game.mage_costs == prices and game.team == [0] and game.balances == [0, 0, 0, 0], "reset restores the starting mage roster and empty crystal balances")
 	var reloaded := Campaign.new()
 	reloaded.progress_path = save_path
 	reloaded._load_progress()
-	_expect(reloaded.costs_remaining == prices and reloaded.open_arenas == 1 and reloaded.team == [0] and not reloaded._mage_unlocked(4) and reloaded.balances == [0, 0, 0, 0], "reset persists across reload, including for a legacy save")
+	_expect(reloaded.mage_costs == prices and reloaded.open_arenas == 1 and reloaded.team == [0] and reloaded.balances == [0, 0, 0, 0], "reset persists across reload, including for a legacy save")
 	reloaded.free()
 	_press_key(KEY_ESCAPE)
-	_expect(game.menu == Campaign.Menu.PAUSE and game.hud.actions.size() == 3, "Escape also offers reset and Exit Game in the shop")
+	_expect(game.menu == Campaign.Menu.PAUSE and game.hud.actions.size() == 3, "Escape also offers reset and Exit Game in the Mage Hall")
 	_press_key(KEY_ESCAPE)
 
 func _test_layout_lab() -> void:
@@ -596,10 +605,10 @@ func _test_layout_lab() -> void:
 		_expect(Rules.ARENAS.all(func(stage: Dictionary) -> bool: return not label.text.containsn(stage.name)),
 			"arena names are absent from the world signage")
 
-	game.player.position = Region.SHOP_PORTAL + Vector3.UP * 0.04
+	game.player.position = Region.LAB_PORTAL + Vector3.UP * 0.04
 	await _frames(6)
 	_expect(game.arena == Campaign.LAYOUT_LAB and game.visit == null and game.player.is_on_floor(),
-		"the shop portal opens onto the circular practice hub")
+		"the crossroads portal opens onto the circular practice hub")
 	_expect(game.hud.area_title.text == "Layout Lab" and not game.hud.arena_timer.visible and not game.hud.status_panel.visible,
 		"the hub shows a location name without instructions or an arena timer")
 	if capture:
@@ -645,7 +654,7 @@ func _test_layout_lab() -> void:
 
 	game.player.position = Radial.CENTER + Vector3.UP * 0.04
 	await _frames(6)
-	_expect(game.arena == Campaign.ARMORY and game.player.position.z < Region.SHOP_PORTAL.z, "the hub portal returns safely to the Spell Shop")
+	_expect(game.arena == Campaign.ARMORY and game.player.position.z < Region.LAB_PORTAL.z, "the hub portal returns safely to the crossroads")
 
 func _press_key(code: Key) -> void:
 	var event := InputEventKey.new()
