@@ -145,7 +145,7 @@ func set_ultimates(team: Array[int], ultimates: Ultimates) -> void:
 			var mage: Dictionary = Rules.MAGES[index]
 			var seconds := ceili(ultimates.remaining(index))
 			var ready := "Ready" if seconds == 0 else "%ds" % seconds
-			var message := "[%d]  %s  ·  %s" % [index + 1, mage.ultimate, ready]
+			var message := "[%d]  %s  ·  %s" % [slot + 1, mage.ultimate, ready]
 			if label.text != message:
 				label.text = message
 				label.add_theme_color_override("font_color", mage.color if seconds == 0 else SECONDARY)

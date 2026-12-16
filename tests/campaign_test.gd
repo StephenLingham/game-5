@@ -314,14 +314,18 @@ func _test_spells() -> void:
 	await _encounter(3)
 	left = _enemy(Vector3(-3, 0, -7))
 	right = _enemy(Vector3(3, 0, -7))
+	var original_color := left.body_material.albedo_color
 	await _volley(25)
 	_expect(is_equal_approx(left.slow_fraction, 0.10) and is_equal_approx(right.slow_fraction, 0.10) and left.freeze_timer == 0.0, "Frost Bolt slows two targets by 10%")
+	var frost_color := left.body_material.albedo_color
+	_expect(frost_color.b > maxf(frost_color.r, frost_color.g) and right.body_material.albedo_color == frost_color, "Frost Bolt turns both slowed enemies blue")
 	_upgrade_stat("slow")
 	game.spellbook.spells[0].clock = 0.0
 	await _volley(25)
 	_expect(is_equal_approx(left.slow_fraction, 0.19), "Frost Bolt's slow upgrade increases its effect")
 	await _frames(185)
 	_expect(left.slow_timer == 0.0, "Frost Bolt slow expires")
+	_expect(left.body_material.albedo_color == original_color and left.body_material.emission == original_color, "when the slow expires the enemy regains its original color")
 
 	await _encounter(4)
 	game.spellbook.orbit_angle = 0.0

@@ -73,12 +73,17 @@ func _buy_mage(index: int) -> void:
 	await _frames(245)
 	_expect(game._mage_unlocked(index), "the hall sells mage %d for its crystal color" % index)
 
-func _recruit_one() -> void:
+func _recruit_one(mage_index := -1) -> void:
 	game._on_pickup("arena_xp", game.xp_goal)
 	await _frames(3)
 	for option in game.pending_offers.size():
-		if game.pending_offers[option].has("mage"):
-			game.hud.choose_option(option)
+		var mage: int = game.pending_offers[option].get("mage", -1)
+		if mage >= 0 and (mage_index < 0 or mage == mage_index):
+			var shortcut := "[%d] %s" % [game.team.size() + 1, Rules.MAGES[mage].ultimate]
+			var labels := game.hud.actions[option].find_children("*", "Label", true, false)
+			_expect(labels.any(func(label: Label) -> bool: return label.text.ends_with(shortcut)),
+				"the shop previews the next party slot as the recruit's ultimate key")
+			_press(KEY_1 + option)
 			await _frames(2)
 			return
 	_expect(false, "level-up offers an unlocked mage while a slot is open")
@@ -149,7 +154,7 @@ func _test_ultimates() -> void:
 	for mage in game.team:
 		game.ultimates.cooldowns[mage] = 0.0
 	_press(KEY_1)
-	_press(KEY_2)
+	_press(KEY_1 + game.team.find(0))
 	await _frames(3)
 	_expect(game.ultimates.remaining(0) > 57.0 and game.ultimates.remaining(1) > 54.0 and game.ultimates.remaining(3) == 0.0,
 		"two numbered ultimates can fire on the same physics tick with separate cooldowns")
@@ -199,9 +204,23 @@ func _test_next_visit() -> void:
 	var before := enemy.position
 	game.ultimates.cooldowns[2] = 0.0
 	_press(KEY_3)
+	await _frames(2)
+	_expect(game.ultimates.remaining(2) == 0.0, "an empty party slot cannot trigger a starter's ultimate")
+	_press(KEY_1)
 	await _frames(45)
 	_expect(enemy.position.distance_to(before) > 3.0, "Arcane's ultimate still pulls enemies toward its vortex")
 	await _snapshot("party_vortex")
+	var prices := game.mage_costs.duplicate()
+	game.mage_costs[3] = Rules.MAGES[3].cost
+	game.mage_costs[4] = Rules.MAGES[4].cost
+	await _recruit_one(1)
+	game.mage_costs = prices
+	_expect(game.team == [2, 1] and game.hud.ultimate_rows[1].text.begins_with("[2]  Frost Nova"),
+		"Frost Mage shows key 2 when recruited into the second slot")
+	game.ultimates.cooldowns[1] = 0.0
+	_press(KEY_2)
+	await _frames(3)
+	_expect(game.ultimates.remaining(1) > 54.0 and enemy.freeze_timer > 2.90, "key 2 casts the recruited Frost Mage's ultimate")
 	var legacy_path := "user://legacy_mage_%d.cfg" % Time.get_ticks_usec()
 	var legacy := ConfigFile.new()
 	legacy.set_value("arenas", "open", 3)

@@ -3,6 +3,7 @@ extends CharacterBody3D
 const EnemyConsts = preload("res://scripts/consts.gd")
 const MageArt = preload("res://scripts/mage_art.gd")
 const DAMAGE_NUMBER_OFFSETS := [0.0, -0.48, 0.48]
+const FROST_SLOW_COLOR := Color("54c7ff")
 
 signal died(enemy: Node, position: Vector3, attack_id: int, damage_amount: float)
 signal damage_dealt(actual_damage: float, hit_damage: float)
@@ -40,6 +41,7 @@ var vortex_spin := Vector3.ZERO
 var enemy_type := 0
 var ice_shell: MeshInstance3D
 var body_material: StandardMaterial3D
+var body_color := Color("ff2020")
 var damage_number_index := 0
 
 func setup(player: Node3D, type_index := 0, fixed_health := 100.0, color := Color("ff2020")) -> void:
@@ -49,15 +51,15 @@ func setup(player: Node3D, type_index := 0, fixed_health := 100.0, color := Colo
 	health = max_health
 	move_speed = EnemyConsts.ENEMY_SPEED
 	scale = Vector3.ONE * (1.0 + float(type_index) * 0.035)
-	if is_instance_valid(body_material):
-		body_material.albedo_color = color
-		body_material.emission = color
+	body_color = color
+	_update_body_color()
 	_update_health_bar()
 
 func _ready() -> void:
 	collision_layer = 4
 	collision_mask = 1 | 2
 	_build_cube()
+	_update_body_color()
 
 func _build_cube() -> void:
 	var collision := CollisionShape3D.new()
@@ -80,9 +82,8 @@ func _build_cube() -> void:
 	var cube := BoxMesh.new()
 	cube.size = Vector3(1.35, 1.35, 1.35)
 	body.mesh = cube
-	body_material = _mat(Color("ff2020"))
+	body_material = _mat(body_color)
 	body_material.emission_enabled = true
-	body_material.emission = Color("ff2020")
 	body_material.emission_energy_multiplier = 0.35
 	body.material_override = body_material
 	visual.add_child(body)
@@ -109,7 +110,7 @@ func _build_familiar() -> void:
 	if campaign_runner:
 		shape_size = Vector3(1.12, 1.24, 1.32)
 	var body := MageArt.ball(visual, Vector3.ZERO, shape_size, Color.WHITE)
-	body_material = _mat(Color.WHITE)
+	body_material = _mat(body_color)
 	body_material.emission_enabled = true
 	body_material.emission_energy_multiplier = 0.20
 	body.material_override = body_material
@@ -226,7 +227,10 @@ func _physics_process(delta: float) -> void:
 		return
 	touch_cooldown = maxf(0.0, touch_cooldown - delta)
 	freeze_timer = maxf(0.0, freeze_timer - delta)
-	slow_timer = maxf(0.0, slow_timer - delta)
+	if slow_timer > 0.0:
+		slow_timer = maxf(0.0, slow_timer - delta)
+		if slow_timer == 0.0:
+			_update_body_color()
 	ice_shell.visible = freeze_timer > 0.0
 	var was_held := vortex_hold_timer > 0.0
 	vortex_hold_timer = maxf(0.0, vortex_hold_timer - delta)
@@ -343,6 +347,16 @@ func freeze(duration: float) -> void:
 func slow(fraction: float, duration: float) -> void:
 	slow_fraction = maxf(slow_fraction if slow_timer > 0.0 else 0.0, fraction)
 	slow_timer = maxf(slow_timer, duration)
+	_update_body_color()
+
+func _update_body_color() -> void:
+	if not is_instance_valid(body_material):
+		return
+	var color := body_color
+	if slow_timer > 0.0 and slow_fraction > 0.0:
+		color = body_color.lerp(FROST_SLOW_COLOR, 0.85)
+	body_material.albedo_color = color
+	body_material.emission = color
 
 func pull_toward(point: Vector3, force: float, delta: float, source: Node3D = null) -> void:
 	if defeated or emerging or executing or (campaign_style and freeze_timer > 0.0):

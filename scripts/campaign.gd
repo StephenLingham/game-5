@@ -164,8 +164,8 @@ func _input(event: InputEvent) -> void:
 		if key == KEY_Q:
 			requested_ultimates.assign(team)
 			get_viewport().set_input_as_handled()
-		elif key >= KEY_1 and key < KEY_1 + Rules.MAGES.size():
-			var mage := key - KEY_1
+		elif key >= KEY_1 and key < KEY_1 + team.size():
+			var mage := team[key - KEY_1]
 			if mage not in requested_ultimates:
 				requested_ultimates.append(mage)
 			get_viewport().set_input_as_handled()
@@ -704,7 +704,7 @@ func _show_shop_offers() -> void:
 		var offer := pending_offers[index]
 		if offer.has("mage"):
 			var mage: Dictionary = Rules.MAGES[offer.mage]
-			var description := "%s  ·  Aura  %s\n[%d] %s" % [Rules.WEAPONS[mage.weapon].name, mage.passive, offer.mage + 1, mage.ultimate]
+			var description := "%s  ·  Aura  %s\n[%d] %s" % [Rules.WEAPONS[mage.weapon].name, mage.passive, team.size() + 1, mage.ultimate]
 			hud.add_option(mage.name, description, mage.color, _apply_offer.bind(index), "Recruit")
 			continue
 		var spell: Dictionary = offer.spell

@@ -118,7 +118,7 @@ func _cast_ultimate() -> void:
 		if index == 4 and enemies.size() > 9:
 			continue
 		var event := InputEventKey.new()
-		event.physical_keycode = KEY_1 + index
+		event.physical_keycode = KEY_1 + game.team.find(index)
 		event.pressed = true
 		game._input(event)
 		print("  %.2fs | %s" % [game.elapsed, Rules.MAGES[index].ultimate])
