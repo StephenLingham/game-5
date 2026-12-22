@@ -153,9 +153,6 @@ func _apply_mouse_look(relative_motion: Vector2) -> void:
 func _physics_process(delta: float) -> void:
 	if not alive:
 		return
-	if third_person:
-		var turn := float(Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_LEFT))
-		rotate_y(-turn * 2.3 * delta)
 	hurt_cooldown = maxf(0.0, hurt_cooldown - delta)
 	fire_cooldown = maxf(0.0, fire_cooldown - delta)
 	dash_cooldown = maxf(0.0, dash_cooldown - delta)
