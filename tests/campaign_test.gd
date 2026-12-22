@@ -123,6 +123,9 @@ func _test_progression() -> void:
 	_expect(expected > game.spellbook.next_stat(offer.spell, offer.stat), "Legendary offers give a stronger boost")
 	_press_key(KEY_1)
 	_expect(offer.spell.stats[offer.stat] == expected and offer.spell.level == 2, "selection applies the displayed Legendary value and gains one rank")
+	_expect(not paused and not game.hud.overlay.visible, "selection resumes combat and hides the shop")
+	if DisplayServer.get_name() != "headless":
+		_expect(Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "closing the upgrade menu restores mouse look")
 	await _test_shop_controls()
 	for index in range(8):
 		game._on_pickup("arena_xp", game.xp_goal)
@@ -177,9 +180,10 @@ func _test_shop_controls() -> void:
 	_expect(paused and game.elapsed == starting_time and game.level == starting_level and game.xp == starting_xp and game.pending_offers == rerolled_offers,
 		"reroll keeps combat paused, spends no XP, and cannot be used twice")
 	skip.pressed.emit()
-	await _frames(3)
 	_expect(paused and game.menu == Campaign.Menu.LEVEL_UP and game.level == starting_level + 1 and not game.hud.shop_reroll.disabled,
-		"skipping opens the queued shop with its own reroll")
+		"skipping opens the queued shop immediately with its own reroll")
+	if DisplayServer.get_name() != "headless":
+		_expect(Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "queued upgrades keep the selection cursor visible")
 	(game.hud.shop_reroll.get_parent().get_child(1) as Button).pressed.emit()
 	_expect(game.health < starting_health + 0.1 and spell.level == 2 and spell.stats == starting_stats, "reroll and Skip grant no healing or upgrades")
 	await _frames(3)

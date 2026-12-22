@@ -771,7 +771,10 @@ func _close_shop() -> void:
 	pending_offers.clear()
 	shop_can_reroll = false
 	_close_menu()
-	_check_level_up.call_deferred()
+	_check_level_up()
+	# Web pointer lock needs the selection input, and queued shops still need the cursor.
+	if menu == Menu.CLOSED:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _show_pause() -> void:
 	var description := "Crystals, mage unlocks, and arena progress save as you play."
