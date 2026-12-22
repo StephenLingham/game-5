@@ -11,7 +11,7 @@ const PROFILES := {
 	"fireball": [Color("ff7422"), [Shape.PETAL, Shape.STREAK, Shape.STAR], Color("494052")],
 	"arcane_missile": [Color("f054c7"), [Shape.STAR, Shape.RUNE, Shape.DIAMOND]],
 	"frost_bolt": [Color("279eea"), [Shape.SHARD, Shape.SNOW, Shape.STAR], Color("b4d8f2")],
-	"spinning_orbs": [Color("ffc65b"), [Shape.DIAMOND, Shape.STAR, Shape.STREAK]],
+	"spinning_orbs": [Color("a74bff"), [Shape.STAR, Shape.DIAMOND, Shape.STAR]],
 	"arcane_bolt": [Color("a65aff"), [Shape.DIAMOND, Shape.RUNE, Shape.STAR], Color("9b70b9")],
 	"fire_blast": [Color("ff682d"), [Shape.PETAL, Shape.STREAK, Shape.STAR], Color("675061")],
 	"ice_shard": [Color("64c8ff"), [Shape.SHARD, Shape.SHARD, Shape.STAR]],

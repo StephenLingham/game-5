@@ -1,6 +1,7 @@
 extends CharacterBody3D
 
 const GameConsts = preload("res://scripts/consts.gd")
+const Visual = preload("res://scripts/vfx/spell_visual.gd")
 
 signal damage_dealt(amount: float)
 
@@ -17,6 +18,7 @@ var homing_target: Node3D
 var attack_id := -1
 var weapon: Dictionary = {}
 var shot_color := Color("ff7b24")
+var fire_visual: Visual
 
 func set_weapon(data: Dictionary) -> void:
 	weapon = data
@@ -31,6 +33,7 @@ func setup(dir: Vector3, projectile_damage: float, radius: float, bounces: int, 
 	crit_chance = crit
 	owner_body = shooter
 	attack_id = source_attack_id
+	_aim_fire_visual()
 
 func _ready() -> void:
 	add_to_group("projectiles")
@@ -41,6 +44,12 @@ func _ready() -> void:
 	shape.size = Vector3.ONE * 0.34
 	collision.shape = shape
 	add_child(collision)
+	if weapon.get("id", "fireball") == "fireball":
+		fire_visual = Visual.new()
+		add_child(fire_visual)
+		fire_visual.build("fireball", shot_color, 0.0)
+		_aim_fire_visual()
+		return
 	var mesh := MeshInstance3D.new()
 	if not weapon.is_empty() and explosion_radius > 0.0:
 		var orb := SphereMesh.new()
@@ -86,12 +95,18 @@ func _physics_process(delta: float) -> void:
 	var collision := move_and_collide(velocity * delta)
 	rotate_x(delta * 5.0)
 	rotate_y(delta * 7.0)
+	_aim_fire_visual()
 	if collision:
 		var collider := collision.get_collider()
 		if collider is Node and collider.is_in_group("enemies") and collider.has_method("take_damage"):
 			_impact_enemy(collider)
 		else:
 			_finish_impact()
+
+func _aim_fire_visual() -> void:
+	if fire_visual != null and not direction.is_zero_approx():
+		var up := Vector3.BACK if absf(direction.y) > 0.98 else Vector3.UP
+		fire_visual.look_at(global_position + direction, up)
 
 func _impact_enemy(primary_enemy: Node) -> void:
 	homing_target = null

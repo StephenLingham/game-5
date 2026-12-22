@@ -5,6 +5,11 @@ const GlowShader = preload("res://scripts/vfx/spell_glow.gdshader")
 const SigilShader = preload("res://scripts/vfx/spell_sigil.gdshader")
 const WindShader = preload("res://scripts/vfx/spell_wind.gdshader")
 const OrbShader = preload("res://scripts/vfx/spell_orb_core.gdshader")
+const MoteShader = preload("res://scripts/vfx/spell_motes.gdshader")
+const NebulaShader = preload("res://scripts/vfx/spell_vortex.gdshader")
+
+const FIRE_MOTES := 24
+const VORTEX_MOTES := 18
 
 static var quad := QuadMesh.new()
 static var annulus: ArrayMesh
@@ -13,17 +18,23 @@ static var funnel: ArrayMesh
 static var sphere: SphereMesh
 static var ice_paint: StandardMaterial3D
 static var hex_ring: TorusMesh
-static var orbit_ring: TorusMesh
+static var nebula_core: StandardMaterial3D
+static var fire_motes: ArrayMesh
+static var vortex_motes: ArrayMesh
 
 var age := 0.0
 var spinner: Node3D
 var spin := Vector3.ZERO
 var surface: ShaderMaterial
+var mote_surface: ShaderMaterial
+var phase := 0.0
 
 func build(kind: String, color: Color, radius: float) -> void:
 	match kind:
-		"fireball", "fire_blast":
-			_fire(0.36 if kind == "fireball" else radius)
+		"fireball":
+			_fireball()
+		"fire_blast":
+			_fire(radius)
 		"frost_bolt", "ice_shard":
 			_crystal(kind == "ice_shard")
 		"arcane_bolt", "arcane_missile":
@@ -51,9 +62,16 @@ func build(kind: String, color: Color, radius: float) -> void:
 func _process(delta: float) -> void:
 	age += delta
 	if surface != null:
-		surface.set_shader_parameter("age", age)
+		surface.set_shader_parameter("age", age + phase)
+	if mote_surface != null:
+		mote_surface.set_shader_parameter("age", age)
 	if spinner != null:
 		spinner.rotation += spin * delta
+
+func _fireball() -> void:
+	if fire_motes == null:
+		fire_motes = _mote_mesh(FIRE_MOTES)
+	_add_motes(fire_motes, false)
 
 func _fire(radius: float) -> void:
 	surface = paint(OrbShader)
@@ -94,15 +112,37 @@ func _arcane(color: Color, missile: bool) -> void:
 	glow(self, 2.04, Color("f252dc") if missile else Color("9445ff"), 0.79)
 
 func _orb() -> void:
-	spinner = _pivot()
-	spin = Vector3(2.1, 3.8, 0.5)
-	Art.gem(spinner, Vector3.ZERO, Vector3(0.63, 0.88, 0.63), Color("ffac33"), true)
-	Art.gem(spinner, Vector3.ZERO, Vector3(0.39, 0.96, 0.39), Color("fff6bc"), true).rotation.y = 0.63
-	if orbit_ring == null:
-		orbit_ring = _ring_mesh(24, 0.55, 0.025)
-	place(spinner, orbit_ring, Art.material(Color("fff0a2"), true)).rotation.z = 0.52
-	place(spinner, orbit_ring, Art.material(Color("ffbf64"), true)).rotation.x = -0.79
-	glow(self, 1.95, Color("ffc34b"), 0.60)
+	if nebula_core == null:
+		nebula_core = Art.material(Color("090515"), true)
+	if vortex_motes == null:
+		vortex_motes = _mote_mesh(VORTEX_MOTES)
+	phase = fposmod(float(get_instance_id() % 97) * 0.137, TAU)
+	place(self, _sphere(), nebula_core).scale = Vector3.ONE * 0.765
+	surface = paint(NebulaShader)
+	surface.set_shader_parameter("age", phase)
+	place(self, quad, surface).scale = Vector3(2.65, 2.65, 1.0)
+	_add_motes(vortex_motes, true)
+
+func _add_motes(mesh: ArrayMesh, inward: bool) -> void:
+	mote_surface = paint(MoteShader)
+	mote_surface.set_shader_parameter("inward", inward)
+	mote_surface.set_shader_parameter("phase", phase if inward else float(get_instance_id() % 97) * 0.023)
+	var layer := place(self, mesh, mote_surface)
+	var bounds := 1.42 if inward else 0.78
+	layer.custom_aabb = AABB(Vector3.ONE * -bounds, Vector3.ONE * bounds * 2.0)
+
+static func _mote_mesh(count: int) -> ArrayMesh:
+	var builder := SurfaceTool.new()
+	builder.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Each quad carries a seed and index. The vertex shader animates the entire cloud.
+	var corners := [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)]
+	for index in count:
+		var seed := fposmod((index + 0.5) * 0.618034, 1.0)
+		for corner: Vector2 in corners:
+			builder.set_uv(corner)
+			builder.set_uv2(Vector2(seed, index))
+			builder.add_vertex(Vector3(corner.x - 0.5, 0.5 - corner.y, 0.0))
+	return builder.commit()
 
 func _pivot() -> Node3D:
 	var pivot := Node3D.new()

@@ -66,7 +66,7 @@ const WEAPONS := [
 		"stats": {"damage": [31.0, 12.0], "crit": [0.10, 0.11], "rate": [1.2, 0.29], "count": [2, 1]}},
 	{"id": "frost_bolt", "name": "Frost Bolt", "color": Color("9aeaff"), "range": 25.0, "speed": 48.0,
 		"stats": {"damage": [32.0, 12.0], "crit": [0.06, 0.11], "rate": [1.1, 0.27], "count": [2, 1], "slow": [0.10, 0.09]}},
-	{"id": "spinning_orbs", "name": "Spinning Orbs", "color": Color("f7dd7d"), "range": 4.1,
+	{"id": "spinning_orbs", "name": "Spinning Orbs", "color": Color("be8dff"), "range": 4.1,
 		"stats": {"damage": [56.0, 17.0], "crit": [0.08, 0.12], "spin": [0.57, 0.15], "orbs": [2, 1], "push": [6.0, 2.6]}},
 	{"id": "arcane_bolt", "name": "Arcane Bolt", "color": Color("ddaaff"), "range": 24.0, "speed": 55.0,
 		"stats": {"damage": [37.0, 13.0], "crit": [0.08, 0.11], "rate": [0.86, 0.19], "count": [1, 1], "bounces": [2, 1]}},
