@@ -24,8 +24,8 @@ const JUMP_BUFFER_TIME := 0.16
 const CHAIN_GRACE := 0.38
 const ORBIT_DISTANCE := 16.0
 const ORBIT_PITCH_DEFAULT := -PI / 4.0
-const ORBIT_PITCH_MIN := -70.0 * PI / 180.0
-const ORBIT_PITCH_MAX := -30.0 * PI / 180.0
+const ORBIT_PITCH_MIN := GameConsts.CAMERA_PITCH_MIN_DEGREES * PI / 180.0
+const ORBIT_PITCH_MAX := GameConsts.CAMERA_PITCH_MAX_DEGREES * PI / 180.0
 
 var camera: Camera3D
 var camera_pitch: Node3D
@@ -107,7 +107,7 @@ func _build_body() -> void:
 func _build_third_person_rig() -> void:
 	camera_pitch = Node3D.new()
 	camera_pitch.name = "OrbitPitch"
-	camera_pitch.rotation.x = ORBIT_PITCH_DEFAULT
+	camera_pitch.rotation.x = clampf(ORBIT_PITCH_DEFAULT, ORBIT_PITCH_MIN, ORBIT_PITCH_MAX)
 	head.add_child(camera_pitch)
 	camera = Camera3D.new()
 	camera.current = true
@@ -120,6 +120,12 @@ func _build_third_person_rig() -> void:
 	avatar.mage_color = GameConsts.MAGES[0].color
 	add_child(avatar)
 	muzzle = avatar.muzzle
+
+func reset_orbit_facing() -> void:
+	rotation.y = 0.0
+	head.rotation.y = 0.0
+	last_move_direction = Vector3.FORWARD
+	avatar.face(last_move_direction)
 
 func _process(_delta: float) -> void:
 	if not third_person:

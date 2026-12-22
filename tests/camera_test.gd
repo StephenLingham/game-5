@@ -3,7 +3,8 @@ extends SceneTree
 const Campaign = preload("res://scripts/campaign.gd")
 const Player = preload("res://scripts/player.gd")
 const MageHall = preload("res://scripts/mage_hall.gd")
-const Radial = preload("res://scripts/radial_layout.gd")
+const Region = preload("res://scripts/armory_world.gd")
+const Rules = preload("res://scripts/consts.gd")
 const Cutaway = preload("res://scripts/camera_cutaway.gd")
 
 var failures: Array[String] = []
@@ -19,16 +20,20 @@ func _run() -> void:
 	var player := game.player
 	player.set_physics_process(false)
 	var original_distance := player.camera.global_position.distance_to(player.head.global_position)
+	var min_pitch := Rules.CAMERA_PITCH_MIN_DEGREES
+	var max_pitch := Rules.CAMERA_PITCH_MAX_DEGREES
 	_expect(is_equal_approx(original_distance, 16.0), "the camera starts 16 metres from the pivot")
-	_expect(is_equal_approx(player.camera_pitch.rotation_degrees.x, -45.0), "the initial view is 45 degrees down")
+	_expect(is_equal_approx(player.camera_pitch.rotation_degrees.x, clampf(-45.0, min_pitch, max_pitch)),
+		"the initial view is 45 degrees down within the configured bounds")
 	player._apply_mouse_look(Vector2(180.0, -4000.0))
-	_expect(is_equal_approx(player.camera_pitch.rotation_degrees.x, -30.0), "mouse up reaches the shallower limit")
+	_expect(is_equal_approx(player.camera_pitch.rotation_degrees.x, max_pitch), "mouse up reaches the configured maximum pitch")
 	_expect(not is_zero_approx(player.head.rotation.y), "the mouse still orbits horizontally")
 	_expect(is_zero_approx(player.head.global_basis.z.y), "the movement basis stays level")
 	player._apply_mouse_look(Vector2(0.0, 4000.0))
-	_expect(is_equal_approx(player.camera_pitch.rotation_degrees.x, -70.0), "mouse down reaches the steeper limit")
+	_expect(is_equal_approx(player.camera_pitch.rotation_degrees.x, min_pitch), "mouse down reaches the configured minimum pitch")
 	player._apply_mouse_look(Vector2(0.0, -100.0))
-	_expect(player.camera_pitch.rotation_degrees.x > -70.0, "reversing the mouse responds immediately at the limit")
+	_expect(is_equal_approx(player.camera_pitch.rotation_degrees.x, minf(max_pitch, min_pitch + rad_to_deg(100.0 * player.mouse_sensitivity))),
+		"reversing the mouse responds immediately at the limit")
 	_expect(is_equal_approx(player.camera.global_position.distance_to(player.head.global_position), original_distance),
 		"pitch controls do not change the orbit distance")
 
@@ -37,16 +42,14 @@ func _run() -> void:
 	player.global_position = MageHall.CENTER + Vector3(0.0, 0.04, MageHall.RADIUS - 0.95)
 	await _obstruction(player, original_distance, "hall")
 
-	var bearing := 0.29
-	player.head.rotation.y = bearing
-	game.arena = Campaign.LAYOUT_LAB
+	game.arena = Campaign.ARMORY
 	game._show_location()
-	player.global_position = Radial.CENTER + Vector3(0.0, 0.04, Radial.INNER_RADIUS - 0.9).rotated(Vector3.UP, bearing)
-	await _obstruction(player, original_distance, "layout_lab")
+	player.global_position = Vector3(0.0, 0.04, Rules.ARMORY_HALF - 0.95)
+	await _obstruction(player, original_distance, "crossroads")
 
 	player.head.rotation.y = 0.0
 	game.hud.set_location("Verdant Ruins", false, game.Rules.ARENAS[0].accent)
-	player.global_position = game.world.room_center(0) + Vector3(0.0, 0.04, game.Rules.CAMPAIGN_ARENA_HALF - 0.95)
+	player.global_position = Region.arena_center(0) + Vector3(0.0, 0.04, Rules.CAMPAIGN_ARENA_HALF - 0.95)
 	await _obstruction(player, original_distance, "arena")
 
 	var legacy := Player.new()

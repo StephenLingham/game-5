@@ -1,5 +1,9 @@
 extends RefCounted
 
+# Orbit camera pitch in degrees. Negative angles tilt down from the horizon.
+const CAMERA_PITCH_MIN_DEGREES := -70.0
+const CAMERA_PITCH_MAX_DEGREES := -30.0
+
 const ARMORY_HALF := 15.0
 const CRYSTAL_SPEND_INTERVAL := 0.16
 const CRYSTAL_NAMES := ["Green", "Blue", "Violet", "Amber"]

@@ -2,7 +2,7 @@
 
 Spellgarden is a third-person arena game where a team of mages casts automatically while you move, dodge, and collect crystals.
 
-Use **WASD** or the **arrow keys** to move relative to the camera. Click the game view, then move the mouse left or right to orbit the team or up and down to tilt the view within its 30°–70° range. The camera stays the same distance from the team near walls. Your mages aim and cast automatically. **Space** jumps, **E** dashes in your last movement direction, and **P** pauses. Use the arrow keys and **Enter** to choose menu options.
+Use **WASD** or the **arrow keys** to move relative to the camera. Click the game view, then move the mouse left or right to orbit the team or up and down to tilt the view. The default range is 30°–70° down from the horizon. Adjust `CAMERA_PITCH_MIN_DEGREES` and `CAMERA_PITCH_MAX_DEGREES` in [scripts/consts.gd](scripts/consts.gd). The camera stays the same distance from the team near walls. Your mages aim and cast automatically. **Space** jumps, **E** dashes in your last movement direction, and **P** pauses. Use the arrow keys and **Enter** to choose menu options.
 
 Start in the circular **Mage Hall**. Walk up to an unlocked mage and press **F** to select your starter. Stand on a locked mage's floor pad to pay their price in crystals. The portal leads to the **Crossroads** and **Arena Grounds**. Your unlocked roster, partial payments, and starter choice save between visits.
 
@@ -23,7 +23,5 @@ You can leave through the entrance at any time and keep the crystals you've coll
 The final wave begins at **1:30**. Each arena brings denser waves, faster runners, and wider guardian slams than the one before it. Defeating the guardian slows the runners and reinforcements. Regular enemies and the guardian draw from the same crystal budget, sized to the Mage Hall price for that arena's color. A clear pays any unearned part of the budget.
 
 To start over, press **Esc** between visits and choose **Reset all progress**.
-
-Step onto the **Layout Lab** portal in the Crossroads to reach a circular practice hub. Eight open doors lead to wedge-shaped practice arenas, two at each campaign difficulty. Practice uses your saved starter and unlocked mage roster. Practice rewards stay in the lab. The center portal returns to the Crossroads.
 
 Build the Web release with `godot --headless --path . --export-release Web docs/index.html`, then run `./tools/export_web.ps1 -StampOnly` to version the pack URL. GitHub Pages serves the complete `docs/` directory.

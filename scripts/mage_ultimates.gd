@@ -116,7 +116,7 @@ func _frost_nova(enemies: Array[Enemy], origin: Vector3) -> void:
 func _gravity_well(origin: Vector3) -> void:
 	var here := _ground(origin)
 	var ahead := here - player.global_basis.z * 9.0
-	var center := _ground(world.room_center(room))
+	var center := _ground(Region.arena_center(room))
 	if not world.has_spawn_clearance(room, ahead, 5.0):
 		ahead = here.move_toward(center, 10.0)
 		if not world.has_spawn_clearance(room, ahead, 5.0):

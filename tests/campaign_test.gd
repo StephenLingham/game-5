@@ -2,7 +2,6 @@ extends SceneTree
 
 const Campaign = preload("res://scripts/campaign.gd")
 const Region = preload("res://scripts/armory_world.gd")
-const Radial = preload("res://scripts/radial_layout.gd")
 const Rules = preload("res://scripts/consts.gd")
 const Spellbook = preload("res://scripts/spellbook.gd")
 const Shot = preload("res://scripts/spell_shot.gd")
@@ -30,11 +29,17 @@ func _run() -> void:
 	var world := game.world
 	var hall_spawn := player.position
 	_expect(game.arena == Campaign.MAGE_HALL and MageHall.contains(hall_spawn), "a new game starts in the Mage Hall")
+	player.head.rotation.y = 2.4
+	player.avatar.face(Vector3.LEFT)
+	player.last_move_direction = Vector3.LEFT
+	var pitch := lerpf(Rules.CAMERA_PITCH_MIN_DEGREES, Rules.CAMERA_PITCH_MAX_DEGREES, 0.25)
+	player.camera_pitch.rotation_degrees.x = pitch
 	player.position = MageHall.EXIT + Vector3.UP * 0.04
 	await _frames(6)
-	player.position = Vector3(0, 0.04, 8.15)
-	await _frames(3)
 	_expect(game.arena == Campaign.ARMORY and game.hud.area_title.text == "Crossroads" and world.locked_gates.size() == 3, "the crossroads connects to the arena grounds")
+	_expect(player.position.distance_to(Region.CROSSROADS_SPAWN) < 0.1 and _faces_forward(),
+		"the Hall exit lands on the Crossroads path facing the arenas")
+	_expect(is_equal_approx(player.camera_pitch.rotation_degrees.x, pitch), "the Hall exit keeps the chosen camera pitch")
 	_expect(game.mage_costs == [0, 12, 16, 16, 20] and game.open_arenas == 1, "a fresh save unlocks only Fire Mage and Verdant Ruins")
 	_press_key(KEY_L)
 	_expect(game.menu == Campaign.Menu.CLOSED and not paused, "L opens no loadout at the crossroads")
@@ -69,7 +74,8 @@ func _run() -> void:
 	await _test_timing_and_crystals()
 	await _test_save()
 	await _test_reset(hall_spawn)
-	await _test_layout_lab()
+	await _test_hall_return()
+	_test_world_signage()
 	_finish()
 
 func _test_progression() -> void:
@@ -606,63 +612,41 @@ func _test_reset(hall_spawn: Vector3) -> void:
 	_expect(game.menu == Campaign.Menu.PAUSE and game.hud.actions.size() == 3, "Escape also offers reset and Exit Game in the Mage Hall")
 	_press_key(KEY_ESCAPE)
 
-func _test_layout_lab() -> void:
+func _test_hall_return() -> void:
+	var player := game.player
+	player.position = Region.CROSSROADS_SPAWN
+	await _frames(6)
+	player.head.rotation.y = -1.7
+	player.avatar.face(Vector3.BACK)
+	player.last_move_direction = Vector3.BACK
+	var pitch := lerpf(Rules.CAMERA_PITCH_MIN_DEGREES, Rules.CAMERA_PITCH_MAX_DEGREES, 0.75)
+	player.camera_pitch.rotation_degrees.x = pitch
+	player.position = Region.HALL_PORTAL + Vector3.UP * 0.04
+	await _frames(6)
+	_expect(game.arena == Campaign.MAGE_HALL and player.position.distance_to(MageHall.SPAWN) < 0.1 and _faces_forward(),
+		"the Crossroads portal lands facing the Mage Hall stations")
+	_expect(is_equal_approx(player.camera_pitch.rotation_degrees.x, pitch), "the Hall return keeps the chosen camera pitch")
+
+	var world := game.world
+	var former_practice_portal := Vector3(0.0, 0.04, 12.3)
+	var former_practice_hub := Vector3(0.0, 0.0, 132.0)
+	_expect(world.portal_destination(former_practice_portal) == Vector3.INF, "the Crossroads has no practice portal")
+	var floor_probe := PhysicsRayQueryParameters3D.create(former_practice_hub + Vector3.UP, former_practice_hub + Vector3.DOWN, 1)
+	_expect(world.get_world_3d().direct_space_state.intersect_ray(floor_probe).is_empty(), "the former practice hub has no collision geometry")
+	_expect(world.arena_at(former_practice_hub + Vector3.BACK * 50.0) == -1, "the former practice rooms no longer start combat")
+
+func _faces_forward() -> bool:
+	var player := game.player
+	return (-player.head.global_basis.z).is_equal_approx(Vector3.FORWARD) \
+		and (-player.avatar.model.global_basis.z).is_equal_approx(Vector3.FORWARD) \
+		and player.last_move_direction.is_equal_approx(Vector3.FORWARD)
+
+func _test_world_signage() -> void:
 	for label: Label3D in game.world.find_children("*", "Label3D", true, false):
 		_expect(not label.text.contains("crystal drops") and not label.text.contains("←") and not label.text.contains("→"),
 			"the old arena captions and directional signs are gone")
 		_expect(Rules.ARENAS.all(func(stage: Dictionary) -> bool: return not label.text.containsn(stage.name)),
 			"arena names are absent from the world signage")
-
-	game.player.position = Region.LAB_PORTAL + Vector3.UP * 0.04
-	await _frames(6)
-	_expect(game.arena == Campaign.LAYOUT_LAB and game.visit == null and game.player.is_on_floor(),
-		"the crossroads portal opens onto the circular practice hub")
-	_expect(game.hud.area_title.text == "Layout Lab" and not game.hud.arena_timer.visible and not game.hud.status_panel.visible,
-		"the hub shows a location name without instructions or an arena timer")
-	if capture:
-		var overhead := Camera3D.new()
-		overhead.projection = Camera3D.PROJECTION_ORTHOGONAL
-		overhead.size = 182.0
-		overhead.position = Radial.CENTER + Vector3.UP * 108.0
-		game.add_child(overhead)
-		overhead.look_at(Radial.CENTER, Vector3.FORWARD)
-		overhead.make_current()
-		await _snapshot("layout_lab")
-		game.player.camera.make_current()
-		overhead.queue_free()
-
-	var before := game.balances.duplicate()
-	for sector in Radial.DOOR_COUNT:
-		var room := Region.ARENA_ENTRIES.size() + sector
-		var direction := (Radial.sector_center(sector) - Radial.CENTER).normalized()
-		game.player.position = Radial.CENTER + direction * 16.0 + Vector3.UP * 0.04
-		game.player.velocity = Vector3.ZERO
-		game.player.rotation.y = atan2(-direction.x, -direction.z)
-		await _frames(3)
-		await _walk("move_forward", 70, func() -> bool: return game.arena_room == room)
-		_expect(game.arena_room == room and game.visit != null and game.arena == game.world.room_stage(room),
-			"door %d reaches its own wedge and starts combat" % sector)
-		if game.arena_room != room:
-			return
-		_expect(not game.hud.area_title.visible and game.hud.arena_timer.visible and not game.hud.status_panel.visible,
-			"the wedge HUD shows the timer without the arena title or tutorial text")
-		for attempt in 12:
-			_expect(game.world.has_spawn_clearance(room, game._spawn_position(), 5.3),
-				"practice spawns stay away from the doorway, side walls and outer edge")
-		if sector == Radial.DOOR_COUNT - 1:
-			game._on_pickup(Rules.CRYSTAL_KINDS[game.arena], 1.0)
-			game.elapsed = Rules.CAMPAIGN_DURATION
-			await _frames(85)
-			_expect(game.won and game.menu == Campaign.Menu.RESULTS and game.run_crystals > 0,
-				"the last practice door supports a full run and crystal sweep")
-			_expect(game.balances == before and game.open_arenas == 1, "practice rewards and clears stay outside campaign progress")
-			game._continue_after_results()
-		await _walk("move_back", 70, func() -> bool: return game.arena == Campaign.LAYOUT_LAB)
-		_expect(game.arena == Campaign.LAYOUT_LAB and game.visit == null, "the same door leads back to the hub")
-
-	game.player.position = Radial.CENTER + Vector3.UP * 0.04
-	await _frames(6)
-	_expect(game.arena == Campaign.ARMORY and game.player.position.z < Region.LAB_PORTAL.z, "the hub portal returns safely to the crossroads")
 
 func _press_key(code: Key) -> void:
 	var event := InputEventKey.new()

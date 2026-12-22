@@ -14,7 +14,6 @@ const MageHall = preload("res://scripts/mage_hall.gd")
 const MageParty = preload("res://scripts/mage_party.gd")
 const ARMORY := -1
 const GROUNDS := -2
-const LAYOUT_LAB := -3
 const MAGE_HALL := -4
 
 enum Menu { CLOSED, LEVEL_UP, PAUSE, RESULTS, RESET, CLEARING, EXITED }
@@ -35,7 +34,6 @@ var ultimates: Ultimates
 var party: MageParty
 var requested_ultimates: Array[int] = []
 var arena := MAGE_HALL
-var arena_room := -1
 var menu := Menu.CLOSED
 
 var level := 1
@@ -105,37 +103,28 @@ func _physics_process(delta: float) -> void:
 	if destination != Vector3.INF:
 		player.position = destination
 		player.velocity = Vector3.ZERO
-		if MageHall.contains(destination) or arena == MAGE_HALL:
-			player.rotation.y = 0.0
+		player.reset_orbit_facing()
 		player.reset_physics_interpolation()
-	var next_room := world.arena_at(player.position)
-	if next_room >= open_arenas and not world.is_lab_room(next_room):
-		next_room = -1
-	var next := world.room_stage(next_room)
-	if next_room < 0:
+	var next := world.arena_at(player.position)
+	if next < 0 or next >= open_arenas:
 		if MageHall.contains(player.position):
 			next = MAGE_HALL
-		elif world.in_layout_lab(player.position):
-			next = LAYOUT_LAB
 		else:
 			next = ARMORY if player.position.z >= -Rules.ARMORY_HALF else GROUNDS
-	if next != arena or next_room != arena_room:
+	if next != arena:
 		var was_fighting := visit != null
-		var was_practice := world.is_lab_room(arena_room)
 		_end_visit()
 		if active_mage_pad >= 0:
 			active_mage_pad = -1
 			purse_label.hide()
 		arena = next
-		arena_room = next_room
 		if arena >= 0:
 			_begin_visit()
 		_show_location()
 		if visit != null:
 			var leader: Dictionary = Rules.MAGES[team[0]]
-			var title: String = "Practice  ·  %s" % leader.name if world.is_lab_room(arena_room) else Rules.ARENAS[arena].name
-			hud.flash(title, leader.color)
-		elif was_fighting and not was_practice:
+			hud.flash(Rules.ARENAS[arena].name, leader.color)
+		elif was_fighting:
 			hud.flash("Left the arena. Collected crystals are saved.")
 	if arena == MAGE_HALL:
 		_update_mage_hall(delta)
@@ -184,7 +173,7 @@ func _begin_visit() -> void:
 	ultimates = Ultimates.new()
 	ultimates.player = player
 	ultimates.world = world
-	ultimates.room = arena_room
+	ultimates.room = arena
 	ultimates.vfx = spellbook.vfx
 	visit.add_child(ultimates)
 	_add_mage_to_visit(starter_mage)
@@ -229,8 +218,6 @@ func _show_location() -> void:
 			hud.set_location("Crossroads", false, HUD.GOLD)
 		GROUNDS:
 			hud.set_location("Arena Grounds", false, HUD.GOLD)
-		LAYOUT_LAB:
-			hud.set_location("Layout Lab", false, HUD.GOLD)
 		MAGE_HALL:
 			hud.set_location("Mage Hall", false, HUD.GOLD)
 		_:
@@ -426,7 +413,7 @@ func guardian_slam_radius() -> float:
 	return Rules.CAMPAIGN_GUARDIAN_SLAMS[arena].radius
 
 func _spawn_position() -> Vector3:
-	var center := world.room_center(arena_room)
+	var center := Region.arena_center(arena)
 	var offset := player.position - center
 	var at := Vector2(offset.x, offset.z)
 	var velocity := Vector2(player.velocity.x, player.velocity.z)
@@ -438,10 +425,8 @@ func _spawn_position() -> Vector3:
 			angle = velocity.angle() + randf_range(-Rules.ENEMY_SPAWN_FORWARD_HALF_ANGLE, Rules.ENEMY_SPAWN_FORWARD_HALF_ANGLE)
 		var point := at + Vector2.from_angle(angle) * randf_range(12.0, 19.0)
 		var candidate := center + Vector3(point.x, 0.06, point.y)
-		if world.has_spawn_clearance(arena_room, candidate, 5.3):
+		if world.has_spawn_clearance(arena, candidate, 5.3):
 			return candidate
-	if world.is_lab_room(arena_room):
-		return world.lab_spawn_fallback(arena_room, player.position)
 	var fallback := at.move_toward(Vector2.ZERO, 15.0) if at.length() > 5.0 else at + Vector2(15.0, 0)
 	return center + Vector3(clampf(fallback.x, -edge, edge), 0.06, clampf(fallback.y, -edge, edge))
 
@@ -577,17 +562,15 @@ func _on_pickup(kind: String, amount: float) -> void:
 		var currency := Rules.CRYSTAL_KINDS.find(kind)
 		if currency >= 0:
 			_award_crystals(currency, int(amount))
-			if not world.is_lab_room(arena_room):
-				_save_progress()
+			_save_progress()
 
 func _award_crystals(currency: int, amount: int) -> void:
 	run_crystals += amount
-	if not world.is_lab_room(arena_room):
-		balances[currency] += amount
-		hud.set_balances(balances)
+	balances[currency] += amount
+	hud.set_balances(balances)
 
 func _on_hurt(amount: float) -> void:
-	if visit == null or menu in [Menu.CLEARING, Menu.RESULTS] or world.arena_at(player.position) != arena_room:
+	if visit == null or menu in [Menu.CLEARING, Menu.RESULTS] or world.arena_at(player.position) != arena:
 		return
 	health = maxf(0.0, health - amount)
 	if health <= 0.0:
@@ -603,24 +586,23 @@ func _finish_run(survived: bool) -> void:
 	won = true
 	var swept := _sweep_crystals()
 	var detail := ""
-	if not world.is_lab_room(arena_room):
-		var previous := open_arenas
-		open_arenas = mini(Rules.ARENAS.size(), maxi(open_arenas, arena + 2))
-		if open_arenas > previous:
-			world.unlock_arena(open_arenas - 1)
-			detail = "\nAnother arena is open."
-		_save_progress()
+	var previous := open_arenas
+	open_arenas = mini(Rules.ARENAS.size(), maxi(open_arenas, arena + 2))
+	if open_arenas > previous:
+		world.unlock_arena(open_arenas - 1)
+		detail = "\nAnother arena is open."
+	_save_progress()
 	if swept:
 		_update_arena_hud()
 		hud.hide_notice()
 		hud.set_status("Collecting remaining crystals…")
 		await get_tree().create_timer(Rules.CAMPAIGN_CRYSTAL_SWEEP_TIME).timeout
-	_show_results("Practice cleared" if world.is_lab_room(arena_room) else "Arena cleared", detail)
+	_show_results("Arena cleared", detail)
 
 func _sweep_crystals() -> bool:
 	menu = Menu.CLEARING
 	get_tree().paused = true
-	_drop_crystals(crystal_budget - crystals_dropped, world.room_center(arena_room))
+	_drop_crystals(crystal_budget - crystals_dropped, Region.arena_center(arena))
 	var swept := false
 	var destination := player.global_position + Vector3.UP
 	for node in visit.get_children():
@@ -777,10 +759,7 @@ func _close_shop() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _show_pause() -> void:
-	var description := "Crystals, mage unlocks, and arena progress save as you play."
-	if world.is_lab_room(arena_room) or arena == LAYOUT_LAB:
-		description = "Practice runs use your unlocked roster. Practice rewards stay in the lab."
-	_open_menu(Menu.PAUSE, "Paused", description)
+	_open_menu(Menu.PAUSE, "Paused", "Crystals, mage unlocks, and arena progress save as you play.")
 	hud.add_option("Resume", "Continue playing", HUD.PAPER, _close_menu)
 	if arena < 0:
 		hud.add_option("Reset all progress", "Start over from the Mage Hall", Color("ff9d9d"), _confirm_reset)

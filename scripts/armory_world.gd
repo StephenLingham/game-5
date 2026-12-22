@@ -2,7 +2,6 @@ extends Node3D
 
 const Rules = preload("res://scripts/consts.gd")
 const Art = preload("res://scripts/mage_art.gd")
-const Radial = preload("res://scripts/radial_layout.gd")
 const MageHall = preload("res://scripts/mage_hall.gd")
 const Cutaway = preload("res://scripts/camera_cutaway.gd")
 const GATE_HALF_WIDTH := 3.1
@@ -14,8 +13,8 @@ const ARENA_ENTRIES := [
 	Vector3(-AVENUE_HALF, 0, -40), Vector3(AVENUE_HALF, 0, -40),
 	Vector3(-AVENUE_HALF, 0, -70), Vector3(AVENUE_HALF, 0, -70),
 ]
-const LAB_PORTAL := Vector3(0.0, 0.0, 12.3)
 const HALL_PORTAL := Vector3(-6.8, 0.0, 12.3)
+const CROSSROADS_SPAWN := Vector3(0.0, 0.04, 8.15)
 const PORTAL_RADIUS := 1.45
 
 var locked_gates: Dictionary = {}
@@ -28,7 +27,6 @@ func build_grounds(open_arenas: int) -> void:
 	_build_avenue()
 	for index in Rules.ARENAS.size():
 		_build_arena(index, index >= open_arenas)
-	_build_layout_lab()
 	mage_hall = MageHall.new()
 	add_child(mage_hall)
 	_add_portal(HALL_PORTAL, "MAGE HALL")
@@ -43,33 +41,11 @@ func arena_at(at: Vector3) -> int:
 		var offset := at - arena_center(index)
 		if maxf(absf(offset.x), absf(offset.z)) < Rules.CAMPAIGN_ARENA_HALF:
 			return index
-	var sector := Radial.sector_at(at)
-	return ARENA_ENTRIES.size() + sector if sector >= 0 else -1
-
-func is_lab_room(room: int) -> bool:
-	return room >= ARENA_ENTRIES.size()
-
-func room_stage(room: int) -> int:
-	@warning_ignore("integer_division")
-	return (room - ARENA_ENTRIES.size()) / 2 if is_lab_room(room) else room
-
-func room_center(room: int) -> Vector3:
-	return Radial.sector_center(room - ARENA_ENTRIES.size()) if is_lab_room(room) else arena_center(room)
+	return -1
 
 func has_spawn_clearance(room: int, at: Vector3, margin: float) -> bool:
-	if is_lab_room(room):
-		return Radial.has_spawn_clearance(room - ARENA_ENTRIES.size(), at, margin)
 	var offset := at - arena_center(room)
 	return maxf(absf(offset.x), absf(offset.z)) < Rules.CAMPAIGN_ARENA_HALF - margin
-
-func lab_spawn_fallback(room: int, at: Vector3) -> Vector3:
-	var middle := room_center(room)
-	var outward := (middle - Radial.CENTER).normalized()
-	var side := -1.0 if (at - middle).dot(outward) > 0.0 else 1.0
-	return middle + outward * 14.0 * side + Vector3.UP * 0.06
-
-func in_layout_lab(at: Vector3) -> bool:
-	return Radial.contains_hub(at)
 
 func portal_destination(at: Vector3) -> Vector3:
 	if at.y > 1.0:
@@ -78,23 +54,8 @@ func portal_destination(at: Vector3) -> Vector3:
 	if flat.distance_squared_to(HALL_PORTAL) <= PORTAL_RADIUS * PORTAL_RADIUS:
 		return MageHall.SPAWN
 	if flat.distance_squared_to(MageHall.EXIT) <= PORTAL_RADIUS * PORTAL_RADIUS:
-		return HALL_PORTAL + Vector3(0, 0.04, -3.3)
-	if flat.distance_squared_to(LAB_PORTAL) <= PORTAL_RADIUS * PORTAL_RADIUS:
-		return Radial.CENTER + Vector3(0.0, 0.04, 5.0)
-	if flat.distance_squared_to(Radial.CENTER) <= PORTAL_RADIUS * PORTAL_RADIUS:
-		return Vector3(0.0, 0.04, 8.15)
+		return CROSSROADS_SPAWN
 	return Vector3.INF
-
-func _build_layout_lab() -> void:
-	var layout := Radial.new()
-	layout.name = "LayoutLab"
-	add_child(layout)
-	layout.build(GATE_HALF_WIDTH)
-	for sector in Radial.DOOR_COUNT:
-		var stage: Dictionary = Rules.ARENAS[room_stage(ARENA_ENTRIES.size() + sector)]
-		_add_arch(Radial.door_center(sector, GATE_HALF_WIDTH), sector * Radial.SECTOR_ANGLE, "", "", stage.accent)
-	_add_portal(LAB_PORTAL, "LAYOUT LAB")
-	_add_portal(Radial.CENTER, "CROSSROADS")
 
 func _add_portal(at: Vector3, title: String) -> void:
 	var color := Color("dab4ff")
@@ -111,7 +72,7 @@ func _build_armory() -> void:
 	_box(Vector3(4.5, 0.018, 28.0), Vector3(0, 0.036, -1.0), Color("8c67ad"))
 	for edge in [-2.21, 2.21]:
 		_live_box(Vector3(0.04, 0.019, 27.9), Vector3(edge, 0.047, -1.0), Color("f5cf9d"))
-	Art.sigil(self, Vector3(0, 0.056, 8.15), 2.45, Color("ffe6b8"))
+	Art.sigil(self, CROSSROADS_SPAWN + Vector3.UP * 0.016, 2.45, Color("ffe6b8"))
 	for x in [-12.0, 12.0]:
 		for z in [-12.0, 11.0]:
 			_lantern(Vector3(x, 0, z), Color("825cb2"), Color("ffe09b"))
