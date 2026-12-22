@@ -22,8 +22,10 @@ const GROUND_FRICTION := 48.0
 const COYOTE_TIME := 0.16
 const JUMP_BUFFER_TIME := 0.16
 const CHAIN_GRACE := 0.38
+const MIN_ORBIT_DISTANCE := 6.0
 
 var camera: Camera3D
+var camera_arm: SpringArm3D
 var head: Node3D
 var muzzle: Marker3D
 var hop_chain := 0
@@ -100,17 +102,35 @@ func _build_body() -> void:
 	camera.add_child(muzzle)
 
 func _build_third_person_rig() -> void:
-	head.rotation_degrees.x = -84.0
+	camera_arm = SpringArm3D.new()
+	camera_arm.rotation_degrees.x = -45.0
+	camera_arm.spring_length = 16.0
+	camera_arm.collision_mask = 1
+	camera_arm.margin = 0.12
+	var probe := SphereShape3D.new()
+	probe.radius = 0.30
+	camera_arm.shape = probe
+	head.add_child(camera_arm)
+	var mount := Node3D.new()
+	mount.position.z = camera_arm.spring_length
+	camera_arm.add_child(mount)
 	camera = Camera3D.new()
 	camera.current = true
 	camera.fov = 55.0
-	camera.position.z = 16.0
-	head.add_child(camera)
+	mount.add_child(camera)
 
 	avatar = MageAvatar.new()
 	avatar.mage_color = GameConsts.MAGES[0].color
 	add_child(avatar)
 	muzzle = avatar.muzzle
+
+func _process(_delta: float) -> void:
+	if camera_arm == null:
+		return
+	# Clip past close walls before they can push the camera into the mage's hat.
+	var backoff := maxf(0.0, MIN_ORBIT_DISTANCE - camera.get_parent_node_3d().position.z)
+	camera.position.z = backoff
+	camera.near = backoff + 0.45
 
 func set_weapon_color(color: Color) -> void:
 	avatar.set_focus_color(color)
@@ -130,14 +150,17 @@ func _material(color: Color, emission := 0.0) -> StandardMaterial3D:
 
 # Read look input before the full-screen HUD can consume mouse motion.
 func _input(event: InputEvent) -> void:
-	if not third_person and event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and alive:
-		_apply_mouse_look(event.relative)
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and alive:
+		_apply_mouse_look(event.screen_relative if third_person else event.relative)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not third_person and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not get_tree().paused and alive and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not get_tree().paused and alive and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _apply_mouse_look(relative_motion: Vector2) -> void:
+	if third_person:
+		head.rotation.y = wrapf(head.rotation.y - relative_motion.x * mouse_sensitivity, -PI, PI)
+		return
 	rotate_y(-relative_motion.x * mouse_sensitivity)
 	head.rotate_x(-relative_motion.y * mouse_sensitivity)
 	head.rotation.x = clampf(head.rotation.x, -1.45, 1.45)
@@ -165,7 +188,8 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= 22.0 * delta
 
 	var input_vec := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	var wish_dir := (transform.basis * Vector3(input_vec.x, 0, input_vec.y)).normalized()
+	var movement_basis := head.global_basis if third_person else global_basis
+	var wish_dir := (movement_basis * Vector3(input_vec.x, 0, input_vec.y)).normalized()
 	if third_person and wish_dir != Vector3.ZERO:
 		last_move_direction = wish_dir
 	if not in_armory and Input.is_action_just_pressed("dash") and dash_cooldown <= 0.0:
