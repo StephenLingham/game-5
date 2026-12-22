@@ -171,6 +171,7 @@ func _test_auras() -> void:
 	var third := _enemy(Vector3(0, 0, -17))
 	await _frames(55)
 	fire.stats.crit = 0.0
+	game.weapon_damage.clear()
 	game.spellbook._cast_volley(fire, get_nodes_in_group("enemies"))
 	var projectiles := get_nodes_in_group("spell_shots")
 	_expect(projectiles.size() == 3 and projectiles.all(func(shot: Node) -> bool: return shot.shooter == fire.caster),
@@ -178,13 +179,19 @@ func _test_auras() -> void:
 	await _frames(39)
 	_expect(first.health < 1000.0 and second.health < 1000.0 and third.health < 1000.0 and fire.chain_ready > 0.0,
 		"Dark aura lets Fireball hits chain to other enemies")
+	_expect(is_equal_approx(game.weapon_damage.get("fireball", 0.0), 3000.0 - first.health - second.health - third.health),
+		"extra projectiles and Dark aura bounces count toward Fireball")
+	var total_health := first.health + second.health + third.health
 	var health := third.health
 	lightning.stats.crit = 0.0
 	game.spellbook._cast_volley(lightning, get_nodes_in_group("enemies"))
 	_expect(third.health < health, "Lightning independently strikes a target from its own position")
+	_expect(is_equal_approx(game.weapon_damage.get("lightning_bolt", 0.0), total_health - first.health - second.health - third.health),
+		"direct lightning strikes and their chains count toward Lightning Bolt")
 
 func _test_ultimates() -> void:
 	await _clear_enemies()
+	var damage_before := game.weapon_damage.duplicate()
 	var near := _enemy(Vector3(-3, 0, -10))
 	var far := _enemy(Vector3(16, 0, -13), true)
 	var third := _enemy(Vector3(2, 0, -16))
@@ -212,6 +219,7 @@ func _test_ultimates() -> void:
 	_expect(far.freeze_timer == freeze and marked.size() == 1 and is_instance_valid(marked[0]), "pause holds freezes and the execution animation")
 	_press(KEY_ESCAPE)
 	await _frames(48)
+	_expect(game.weapon_damage == damage_before, "ultimate damage and executions do not count toward weapons")
 	if not marked.is_empty():
 		_expect(not is_instance_valid(marked[0]), "Soul Reap finishes its marked target after the animation")
 	await _clear_enemies()
@@ -234,6 +242,7 @@ func _test_next_visit() -> void:
 	_go(Region.arena_center(0))
 	await _frames(4)
 	_expect(game.team == [2] and game.spellbook.has_spell(Rules.Weapon.ARCANE_FIELD), "the next visit begins with only the new hall selection")
+	_expect(game.weapon_damage.is_empty(), "weapon damage from the previous visit does not carry over")
 	game.spellbook.set_party_level(9)
 	var stats := game.spellbook.combat_stats(game.spellbook.spells[0])
 	_expect(is_equal_approx(stats.size, 3.8 * 1.09), "Arcane's own aura scales the actual field radius")

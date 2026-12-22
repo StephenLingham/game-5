@@ -43,6 +43,7 @@ var health := Rules.PLAYER_MAX_HEALTH
 var elapsed := 0.0
 var wave_clock := 0.0
 var kills := 0
+var weapon_damage: Dictionary[String, float] = {}
 var enemy_crystal_progress := 0
 var crystal_budget := 0
 var crystals_dropped := 0
@@ -235,6 +236,7 @@ func _reset_run() -> void:
 	elapsed = 0.0
 	wave_clock = 0.0
 	kills = 0
+	weapon_damage.clear()
 	enemy_crystal_progress = 0
 	crystal_budget = 0
 	crystals_dropped = 0
@@ -481,11 +483,16 @@ func _spawn_enemy(at: Vector3, emergence_delay: float, is_boss := false, force_r
 				enemy.move_speed = pressure.runner_speed
 	enemy.begin_emergence(emergence_delay)
 	enemy.died.connect(_on_enemy_died)
+	enemy.damage_dealt.connect(_on_damage_dealt)
 	var halo := Art.ring(visit, Vector3(at.x, 0.055, at.z), 1.6 if is_boss else 0.86, 0.067, accent)
 	var fade := halo.create_tween()
 	fade.tween_property(halo, "scale", Vector3.ONE * 0.38, emergence_delay + Rules.ENEMY_EMERGENCE_DURATION)
 	fade.tween_callback(halo.queue_free)
 	return enemy
+
+func _on_damage_dealt(actual_damage: float, _hit_damage: float, weapon_id: String) -> void:
+	if visit != null and menu == Menu.CLOSED and not weapon_id.is_empty() and actual_damage > 0.0:
+		weapon_damage[weapon_id] = weapon_damage.get(weapon_id, 0.0) + actual_damage
 
 func _on_enemy_died(enemy: Node, at: Vector3, _attack_id: int, _damage: float) -> void:
 	if visit == null or menu in [Menu.CLEARING, Menu.RESULTS]:
@@ -623,6 +630,7 @@ func _show_results(title: String, detail := "") -> void:
 	var report := "%d:%02d survived   ·   %d defeats   ·   %d %s crystals%s" % [
 		seconds / 60, seconds % 60, kills, run_crystals, Rules.CRYSTAL_NAMES[stage.currency].to_lower(), detail]
 	_open_menu(Menu.RESULTS, title, report)
+	hud.show_weapon_damage(spellbook.spells, weapon_damage)
 	hud.add_option("Continue", "", HUD.PAPER, _continue_after_results)
 
 func _continue_after_results() -> void:

@@ -6,7 +6,7 @@ const DAMAGE_NUMBER_OFFSETS := [0.0, -0.48, 0.48]
 const FROST_SLOW_COLOR := Color("54c7ff")
 
 signal died(enemy: Node, position: Vector3, attack_id: int, damage_amount: float)
-signal damage_dealt(actual_damage: float, hit_damage: float)
+signal damage_dealt(actual_damage: float, hit_damage: float, weapon_id: String)
 
 var target: Node3D
 var health := 300.0
@@ -275,11 +275,11 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= 22.0 * delta
 	move_and_slide()
 
-func take_damage(amount: float, is_crit := false, attack_id := -1, arena_ultimate := false) -> void:
+func take_damage(amount: float, is_crit := false, attack_id := -1, arena_ultimate := false, weapon_id := "") -> void:
 	if defeated or (executing and not arena_ultimate) or amount <= 0.0:
 		return
 	# Count health removed, excluding overkill, for every damage source.
-	damage_dealt.emit(minf(amount, maxf(0.0, health)), amount)
+	damage_dealt.emit(minf(amount, maxf(0.0, health)), amount, weapon_id)
 	health = maxf(0.0, health - amount) if executing else health - amount
 	_update_health_bar()
 	if campaign_style:
@@ -318,7 +318,7 @@ func defeat(attack_id := -1, damage_amount := 0.0) -> void:
 		return
 	# Star contact and mega fireballs bypass take_damage; count their kills too.
 	if health > 0.0:
-		damage_dealt.emit(health, maxf(health, damage_amount))
+		damage_dealt.emit(health, maxf(health, damage_amount), "")
 	health = 0.0
 	defeated = true
 	died.emit(self, global_position + Vector3.UP * 0.5, attack_id, damage_amount)

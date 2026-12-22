@@ -62,6 +62,7 @@ func _run() -> void:
 	_expect(game.player == player and player.camera == camera and game.world == world and absf(player.position.x + Region.AVENUE_HALF) < 0.4, "entering the arena keeps the player, camera, and world at the doorway")
 	await _frames(195)
 	_expect(game.elapsed > 3.0 and game.kills > 0, "Fireball fires automatically in the first arena")
+	_expect(game.weapon_damage.get("fireball", 0.0) > 0.0, "real arena enemies report Fireball damage")
 	if capture:
 		player.rotation.y = PI * 0.5
 		await _frames(4)
@@ -290,8 +291,8 @@ func _test_damage_numbers() -> void:
 	var normal := _enemy(Vector3(-1.8, 0, -5.0))
 	var critical := _enemy(Vector3(2.0, 0, -6.5))
 	for _hit in 2:
-		Shot.cast_damage(normal, {"damage": 55.0, "crit": 0.0}, game.player.position)
-	Shot.cast_damage(critical, {"damage": 55.0, "crit": 1.0}, game.player.position)
+		Shot.cast_damage(normal, {"damage": 55.0, "crit": 0.0}, game.player.position, "fireball")
+	Shot.cast_damage(critical, {"damage": 55.0, "crit": 1.0}, game.player.position, "fireball")
 	var labels := game.visit.get_children().filter(func(node: Node) -> bool: return node is Label3D)
 	_expect(labels.map(func(label: Label3D) -> String: return label.text) == ["55", "55", "CRIT 110"], "each landed hit displays its damage and crits keep their own label")
 	_expect(labels.size() == 3 and labels[0].position != labels[1].position, "repeated hits on one enemy have separate positions")
@@ -311,6 +312,8 @@ func _test_spells() -> void:
 	var safe := _enemy(Vector3(5, 0, -7))
 	await _volley(45)
 	_expect(near.health < 500 and blast.health < 500 and safe.health == 500, "Fireball hits enemies inside its blast radius")
+	_expect(is_equal_approx(game.weapon_damage.get("fireball", 0.0), 1000.0 - near.health - blast.health),
+		"Fireball receives credit for its direct hit and splash")
 
 	await _encounter(Rules.Weapon.ARCANE_MISSILE)
 	var left := _enemy(Vector3(-3, 0, -7))
@@ -342,6 +345,8 @@ func _test_spells() -> void:
 	var orb_target := _enemy(Vector3(Rules.WEAPONS[Rules.Weapon.SPINNING_ORBS].range, 0, 0))
 	await _frames(10)
 	_expect(orb_target.health < 500 and orb_target.velocity.x > 0, "a Spinning Orb deals damage and knocks an enemy outward")
+	_expect(is_equal_approx(game.weapon_damage.get("spinning_orbs", 0.0), 500.0 - orb_target.health),
+		"orb contact counts toward Spinning Orbs")
 	var old_spin: float = game.spellbook.spells[0].stats.spin
 	_upgrade_stat("orbs")
 	_upgrade_stat("spin")
@@ -353,6 +358,7 @@ func _test_spells() -> void:
 	var bounce_again := _enemy(Vector3(6, 0, -11))
 	await _volley(55)
 	_expect(near.health == 463 and bounce.health == 463 and bounce_again.health == 463, "Arcane Bolt bounces to two more enemies without hitting a target twice")
+	_expect(is_equal_approx(game.weapon_damage.get("arcane_bolt", 0.0), 111.0), "Arcane Bolt gets credit for every bounce")
 
 	await _encounter(Rules.Weapon.FIRE_BLAST)
 	near = _enemy(Vector3(0, 0, -6))
@@ -378,12 +384,14 @@ func _test_spells() -> void:
 	game.spellbook.spells[0].clock = 0.0
 	await _frames(85)
 	_expect(near.health <= 452 and safe.health == 500, "Arcane Field repeatedly damages enemies in its circle")
+	_expect(is_equal_approx(game.weapon_damage.get("arcane_field", 0.0), 500.0 - near.health), "field pulses count toward Arcane Field")
 	_upgrade_stat("size")
 	await _frames(42)
 	_expect(safe.health < 500, "Arcane Field size expands its damage area")
 
 func _encounter(index: int) -> void:
 	game.wave_clock = 1000.0
+	game.weapon_damage.clear()
 	for group in ["enemies", "spell_shots", "pickups"]:
 		for node in get_nodes_in_group(group):
 			node.queue_free()
@@ -406,6 +414,7 @@ func _enemy(offset: Vector3) -> Enemy:
 	enemy.add_to_group("enemies")
 	game.visit.add_child(enemy)
 	enemy.setup(game.player, 0, 500.0, Color.PINK)
+	enemy.damage_dealt.connect(game._on_damage_dealt)
 	enemy.move_speed = 0.0
 	enemy.contact_damage = 0.0
 	return enemy
@@ -482,6 +491,8 @@ func _test_timing_and_crystals() -> void:
 	await _snapshot("crystal_sweep")
 	await _frames(75)
 	_expect(game.menu == Campaign.Menu.RESULTS and not is_instance_valid(distant) and not game.world.locked_gates.has(1), "the sweep finishes before results and opens the physical gate")
+	_expect(_damage_labels() == ["Weapon damage", "Fireball", "0"], "a clear lists even a weapon that never hit")
+	await _snapshot("arena_clear")
 	_expect(game.balances[0] == green + remaining, "the crystal animation cannot pay a second time")
 	var position := game.player.position
 	game._continue_after_results()
@@ -536,12 +547,36 @@ func _test_timing_and_crystals() -> void:
 		game._continue_after_results()
 		await _frames(4)
 	await _enter_arena(3)
+	_expect(game.weapon_damage.is_empty(), "each arena visit starts with fresh weapon totals")
+	game.spellbook.loadout([Rules.Weapon.FIREBALL, Rules.Weapon.FROST_BOLT, Rules.Weapon.LIGHTNING_BOLT, Rules.Weapon.SPINNING_ORBS])
+	for spell in game.spellbook.spells:
+		spell.clock = 1000.0
+	var target := game._spawn_enemy(game.player.position + Vector3.FORWARD * 8.0, 0.0)
+	target.health = 25.25
+	target.take_damage(7.0, false, -1, false, "fireball")
+	target.take_damage(0.25, false, -1, false, "lightning_bolt")
+	target.take_damage(100.0, false, -1, false, "frost_bolt")
+	target.take_damage(100.0, false, -1, false, "fireball")
+	_expect(game.weapon_damage == {"fireball": 7.0, "frost_bolt": 18.0, "lightning_bolt": 0.25},
+		"overkill and hits on an already defeated target add no extra damage")
 	position = game.player.position
 	game._on_hurt(game.health)
 	await _frames(4)
 	_expect(game.menu == Campaign.Menu.RESULTS and not game.won and not game.player.alive, "defeat ends combat and shows the result")
-	game._continue_after_results()
-	_expect(game.player.alive and game.visit == null and game.player.position == position, "after defeat the player can walk out from where they fell")
+	_expect(_damage_labels() == ["Weapon damage", "Frost Bolt", "18", "Fireball", "7", "Lightning Bolt", "<1", "Spinning Orbs", "0"],
+		"defeat lists weapons strongest first and distinguishes sub-unit damage from zero")
+	_expect(root.gui_get_focus_owner() == game.hud.actions[0], "Continue remains focused on the expanded results screen")
+	await _snapshot("arena_defeat")
+	_press_key(KEY_ENTER)
+	await _frames(1)
+	_expect(game.player.alive and game.visit == null and not paused, "Enter continues from the defeat screen")
+	_expect(game.player.position.distance_to(position) < 0.1, "after defeat the player can walk out from where they fell")
+
+func _damage_labels() -> Array:
+	var panel := game.hud.dialog.get_node_or_null("WeaponDamage")
+	if panel == null:
+		return []
+	return panel.find_children("*", "Label", true, false).map(func(label: Label) -> String: return label.text)
 
 func _enter_arena(index: int) -> void:
 	var entry: Vector3 = Region.ARENA_ENTRIES[index]

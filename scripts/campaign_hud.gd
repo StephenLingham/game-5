@@ -212,6 +212,30 @@ func open_menu(title: String, description: String, opaque := false, upgrades := 
 	overlay.show()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
+func show_weapon_damage(spells: Array[Dictionary], damage: Dictionary[String, float]) -> void:
+	var panel := PanelContainer.new()
+	panel.name = "WeaponDamage"
+	panel.add_theme_stylebox_override("panel", _style(Color("322951"), BORDER, 13, 10))
+	dialog.add_child(panel)
+	dialog.move_child(panel, menu_options.get_index())
+	var content := _column(panel)
+	_label(content, "Weapon damage", 18, GOLD)
+	var ranked := spells.duplicate()
+	ranked.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var first: float = damage.get(a.data.id, 0.0)
+		var second: float = damage.get(b.data.id, 0.0)
+		return first > second if first != second else a.data.name < b.data.name)
+	for spell in ranked:
+		var row := HBoxContainer.new()
+		content.add_child(row)
+		_gem_icon(row, spell.data.color, 5.0)
+		var weapon := _label(row, spell.data.name, 16, PAPER)
+		weapon.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		weapon.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var actual: float = damage.get(spell.data.id, 0.0)
+		var rounded := roundi(actual)
+		_label(row, "<1" if rounded == 0 and actual > 0.0 else str(rounded), 18, PAPER)
+
 func show_stats(spellbook: Spellbook, player_level: int, hp: float) -> void:
 	var spells := spellbook.spells
 	stats_panel = PanelContainer.new()

@@ -236,7 +236,7 @@ func _cast_volley(spell: Dictionary, enemies: Array[Node], primary: Enemy = null
 		for index in targets.size():
 			var enemy := targets[index]
 			strikes.append(Shot.aim_point(enemy))
-			Shot.cast_damage(enemy, stats if index < base_count else aura_stats, origin)
+			Shot.cast_damage(enemy, stats if index < base_count else aura_stats, origin, data.id)
 			_chain_once(enemy, spell, burst)
 		vfx.lightning_volley(strikes, data.color)
 	else:
@@ -288,7 +288,7 @@ func _pulse_field(spell: Dictionary, enemies: Array[Node]) -> bool:
 	for enemy: Enemy in enemies:
 		var offset := enemy.global_position - origin
 		if Shot.can_hit(enemy) and Vector2(offset.x, offset.z).length_squared() <= radius * radius:
-			Shot.cast_damage(enemy, stats, origin)
+			Shot.cast_damage(enemy, stats, origin, spell.data.id)
 			_chain_once(enemy, spell, burst)
 			pulsed = true
 	if pulsed:
@@ -321,7 +321,7 @@ func _spin_orbs(spell: Dictionary, enemies: Array[Node], delta: float) -> void:
 				continue
 			if to_global(spot).distance_squared_to(Shot.aim_point(enemy)) < (0.62 * size_multiplier + 0.68 * enemy.scale.x) ** 2:
 				vfx.impact("spinning_orbs", Shot.aim_point(enemy))
-				Shot.cast_damage(enemy, stats if index < int(spell.stats.orbs) else bonus_stats, caster.global_position)
+				Shot.cast_damage(enemy, stats if index < int(spell.stats.orbs) else bonus_stats, caster.global_position, spell.data.id)
 				next_orb_hit[enemy.get_instance_id()] = orbit_time + 0.30
 				_chain_once(enemy, spell, burst)
 
@@ -348,7 +348,7 @@ func _chain_once(enemy: Enemy, spell: Dictionary, burst: Dictionary) -> void:
 		var target := targets[0]
 		var next := Shot.aim_point(target)
 		vfx.lightning(point, next, Rules.MAGES[4].color, 0.09)
-		target.take_damage(bounce_damage)
+		target.take_damage(bounce_damage, false, -1, false, spell.data.id)
 		touched[target.get_instance_id()] = true
 		point = next
 

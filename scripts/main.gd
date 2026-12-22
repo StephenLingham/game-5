@@ -457,7 +457,7 @@ func _begin_attack() -> int:
 	attack_kills[attack_id] = 0
 	return attack_id
 
-func _on_damage_dealt(actual_damage: float, hit_damage: float) -> void:
+func _on_damage_dealt(actual_damage: float, hit_damage: float, _weapon_id: String) -> void:
 	if game_over:
 		return
 	run_total_damage += actual_damage

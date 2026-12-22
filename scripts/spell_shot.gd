@@ -29,10 +29,10 @@ static func aim_point(enemy: Enemy) -> Vector3:
 static func can_hit(enemy: Enemy) -> bool:
 	return is_instance_valid(enemy) and not (enemy.defeated or enemy.emerging or enemy.executing)
 
-static func cast_damage(enemy: Enemy, buffs: Dictionary, origin: Vector3) -> void:
+static func cast_damage(enemy: Enemy, buffs: Dictionary, origin: Vector3, weapon_id: String) -> void:
 	var critical := randf() < float(buffs.crit)
 	var amount: float = buffs.damage * (Rules.CRIT_DAMAGE_MULTIPLIER if critical else 1.0)
-	enemy.take_damage(amount, critical)
+	enemy.take_damage(amount, critical, -1, false, weapon_id)
 	if not enemy.defeated:
 		if buffs.has("slow"):
 			enemy.slow(buffs.slow, Rules.SPELL_SLOW_DURATION)
@@ -102,7 +102,7 @@ func _travel(motion: Vector3) -> void:
 			hit[enemy.get_instance_id()] = true
 			if piercing:
 				_impact(collision.get_position(), true)
-			cast_damage(enemy, stats, shooter.global_position)
+			cast_damage(enemy, stats, shooter.global_position, spell.id)
 			landed.emit(enemy)
 		if piercing:
 			add_collision_exception_with(enemy)
@@ -159,5 +159,5 @@ func _explode() -> void:
 	var blast: float = stats.radius
 	for enemy: Enemy in get_tree().get_nodes_in_group("enemies"):
 		if can_hit(enemy) and not hit.has(enemy.get_instance_id()) and global_position.distance_squared_to(aim_point(enemy)) <= blast * blast:
-			cast_damage(enemy, stats, shooter.global_position)
+			cast_damage(enemy, stats, shooter.global_position, spell.id)
 			landed.emit(enemy)
