@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 
 uniform vec4 tint : source_color = vec4(0.7, 0.3, 1.0, 1.0);
 uniform int style = 0;
@@ -27,8 +27,7 @@ void fragment() {
 		float diamonds = line_mask(sectors * 1.55 + abs(r - 0.823) * 4.1 - 0.27, 0.035);
 		float petals = 0.43 + 0.18 * cos(a * 6.0 + age * 1.45);
 		marks = max(max(outer, ticks * 0.75), max(diamonds, line_mask(r - petals, 0.008) * 0.6));
-		backing = (1.0 - smoothstep(0.21, 0.99, r)) * 0.24
-			+ (1.0 - smoothstep(0.0, 0.065, abs(r - 0.94))) * 0.30;
+		backing = (1.0 - smoothstep(0.0, 0.065, abs(r - 0.94))) * 0.35;
 		glow = (1.0 - smoothstep(0.0, 0.035, abs(r - 0.97))) * 0.58;
 	} else if (style == 1) { // Outgoing pressure wave
 		float cracks = smoothstep(-0.75, 0.45, cos(a * 9.0 - age * 1.7)) * 0.4 + 0.6;
@@ -50,8 +49,8 @@ void fragment() {
 		marks = max(bead, max(comet * 0.85, line_mask(r - 0.86, 0.01) * 0.33));
 		glow = (1.0 - smoothstep(0.0, 0.068, abs(r - 0.86))) * (0.18 + comet * 0.45);
 	}
-	float alpha = max(marks, max(glow * 0.58, backing));
-	vec3 ink = mix(tint.rgb * 0.40, tint.rgb, smoothstep(0.13, 0.83, marks));
-	ALBEDO = mix(ink, vec3(1.0), marks * 0.44);
+	float alpha = max(marks, backing);
+	vec3 ink = mix(tint.rgb * 0.47, tint.rgb, smoothstep(0.15, 1.0, marks) * 0.7);
 	ALPHA = clamp(alpha * strength, 0.0, 1.0);
+	ALBEDO = ink * ALPHA + tint.rgb * (glow * 0.43 + marks * 0.20) * strength;
 }

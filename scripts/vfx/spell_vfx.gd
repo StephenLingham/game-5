@@ -1,15 +1,15 @@
 extends Node3D
 
 const Visual = preload("res://scripts/vfx/spell_visual.gd")
-const Art = preload("res://scripts/mage_art.gd")
 const ParticleShader = preload("res://scripts/vfx/spell_particle.gdshader")
+const LightningShader = preload("res://scripts/vfx/spell_lightning.gdshader")
 
 enum Shape { DIAMOND, STAR, PETAL, SHARD, SNOW, STREAK, RUNE, LEAF }
 
 const PROFILES := {
 	"zap": [Color("ffc043"), [Shape.STREAK, Shape.STAR, Shape.DIAMOND]],
 	"lightning_bolt": [Color("ffe58b"), [Shape.STREAK, Shape.STAR, Shape.DIAMOND]],
-	"fireball": [Color("ff7422"), [Shape.PETAL, Shape.SHARD, Shape.STAR], Color("494052")],
+	"fireball": [Color("ff7422"), [Shape.PETAL, Shape.STREAK, Shape.STAR], Color("494052")],
 	"arcane_missile": [Color("f054c7"), [Shape.STAR, Shape.RUNE, Shape.DIAMOND]],
 	"frost_bolt": [Color("279eea"), [Shape.SHARD, Shape.SNOW, Shape.STAR], Color("b4d8f2")],
 	"spinning_orbs": [Color("ffc65b"), [Shape.DIAMOND, Shape.STAR, Shape.STREAK]],
@@ -21,9 +21,9 @@ const PROFILES := {
 }
 
 const CHARGE_TIME := 0.19
-const ENERGY_LIMIT := 520
-const MIST_LIMIT := 64
-const TRAIL_LIMIT := 390
+const ENERGY_LIMIT := 448
+const MIST_LIMIT := 48
+const TRAIL_LIMIT := 308
 
 class Particle:
 	var position: Vector3
@@ -42,14 +42,16 @@ var energy: Array[Particle] = []
 var mist: Array[Particle] = []
 var energy_mesh: MultiMesh
 var mist_mesh: MultiMesh
+static var smoke: StandardMaterial3D
 
 func _ready() -> void:
 	rng.randomize()
-	var smoke := StandardMaterial3D.new()
-	smoke.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	smoke.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	smoke.vertex_color_use_as_albedo = true
-	smoke.albedo_texture = _smoke_texture()
+	if smoke == null:
+		smoke = StandardMaterial3D.new()
+		smoke.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		smoke.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		smoke.vertex_color_use_as_albedo = true
+		smoke.albedo_texture = _smoke_texture()
 	mist_mesh = _particle_batch(MIST_LIMIT, smoke)
 	energy_mesh = _particle_batch(ENERGY_LIMIT, Visual.paint(ParticleShader))
 	set_process(false)
@@ -127,37 +129,37 @@ func impact(kind: String, at: Vector3, radius: float = 0.0, piercing := false) -
 	var color: Color = profile[0]
 	var footprint := radius if radius > 0.0 else 1.35
 	var duration := 0.40
-	var count := 22
+	var count := 16
 	match kind:
 		"zap", "spinning_orbs":
 			footprint = 1.05
 			duration = 0.24
-			count = 14
+			count = 10
 		"fireball":
 			duration = 0.49
-			count = 56
+			count = 30
 		"fire_blast", "tornado":
 			footprint = 0.92 if piercing else 1.55
-			count = 12 if piercing else 26
+			count = 8 if piercing else 18
 		"ice_shard":
 			footprint = 1.06
 			duration = 0.30
-			count = 15
+			count = 12
 	var crowded := energy.size() > TRAIL_LIMIT
 	if crowded:
 		count /= 2
 	for index in count:
-		var angle := (index + rng.randf_range(-0.35, 0.35)) * TAU / count
+		var angle := (index + rng.randf_range(-0.5, 0.5)) * TAU / count
 		var direction := Vector3(cos(angle), rng.randf_range(-0.16, 0.16), sin(angle))
 		var at_edge := at + direction * minf(0.34, footprint * 0.17)
 		at_edge.y = maxf(at_edge.y, 0.12)
-		var speed := rng.randf_range(2.0, 4.4) * footprint / duration * 0.52
-		var size := rng.randf_range(0.21, 0.38) + minf(footprint * 0.045, 0.18)
+		var speed := rng.randf_range(1.0, 4.5) * footprint / duration * 0.52
+		var size := rng.randf_range(0.14, 0.39) + minf(footprint * 0.038, 0.15)
 		var shape: Shape = profile[1][index % 3]
 		_emit(at_edge, direction * speed, color, shape, size,
 			duration * rng.randf_range(0.70, 1.1), 2.8 if shape == Shape.STREAK else 1.6)
 	if not crowded:
-		_flash(at, color, minf(footprint * 1.85 + 0.7, 4.8), minf(duration * 0.5, 0.2))
+		_flash(at, color, minf(footprint * 1.65 + 0.55, 3.9), minf(duration * 0.56, 0.22))
 	match kind:
 		"arcane_bolt", "arcane_missile":
 			if not crowded:
@@ -167,9 +169,10 @@ func impact(kind: String, at: Vector3, radius: float = 0.0, piercing := false) -
 			if not crowded:
 				_wave(at, Color("48bbef"), footprint, duration, 2)
 		"fireball":
-			for index in 7:
-				var drift := _random_direction()
-				_emit_mist(at + drift * 0.34, drift * footprint + Vector3.UP * 0.72, profile[2], footprint * 0.24)
+			if not crowded:
+				for index in 4:
+					var drift := _random_direction()
+					_emit_mist(at + drift * 0.34, drift * footprint + Vector3.UP * 0.72, profile[2], footprint * 0.24)
 			_wave(Vector3(at.x, maxf(0.048, at.y - 0.52), at.z), color, footprint, duration * 0.73, 1, 0.82)
 		"tornado":
 			_wave(Vector3(at.x, maxf(0.05, at.y - 0.72), at.z), color.darkened(0.15), footprint, duration * 0.8)
@@ -177,11 +180,13 @@ func impact(kind: String, at: Vector3, radius: float = 0.0, piercing := false) -
 func field_pulse(at: Vector3, radius: float) -> void:
 	var color: Color = PROFILES.arcane_field[0]
 	_wave(at + Vector3.UP * 0.024, color, radius, 0.37)
-	for index in 16:
-		var direction := Vector3.RIGHT.rotated(Vector3.UP, (index + rng.randf() * 0.48) * TAU / 16.0)
-		var point := at + direction * radius * rng.randf_range(0.52, 0.93)
-		_emit(point, Vector3.UP * rng.randf_range(1.5, 2.5) + direction * 0.23,
-			color.lightened(0.32), Shape.RUNE if index % 2 == 0 else Shape.DIAMOND, 0.22, 0.38)
+	for index in 12:
+		var direction := Vector3.RIGHT.rotated(Vector3.UP, (index + rng.randf() * 0.48) * TAU / 12.0)
+		var point := at + direction * radius * rng.randf_range(0.60, 0.94)
+		var lift := Vector3.UP * rng.randf_range(1.5, 2.8)
+		var drift := direction.cross(Vector3.UP) * rng.randf_range(0.7, 1.9)
+		_emit(point, lift + drift, color.lightened(0.18), Shape.RUNE if index % 2 == 0 else Shape.DIAMOND,
+			rng.randf_range(0.24, 0.40), 0.43)
 
 func frost_nova(at: Vector3, radius: float) -> void:
 	_wave(at, Color("7fddff"), radius, 0.80, 2)
@@ -194,6 +199,18 @@ func frost_nova(at: Vector3, radius: float) -> void:
 func lightning(start: Vector3, end: Vector3, color: Color, width := 0.13) -> void:
 	_lightning_mesh([start], [end], color, width, 0.22)
 
+func lightning_volley(points: Array[Vector3], color: Color) -> void:
+	if points.is_empty():
+		return
+	var starts: Array[Vector3] = []
+	for point in points:
+		starts.append(point + Vector3(2.7, 9.0, -1.4))
+		for spark in 7 if energy.size() < TRAIL_LIMIT else 3:
+			var axis := _random_direction()
+			_emit(point, (axis + Vector3.UP * 0.24) * rng.randf_range(4.0, 9.0), color,
+				Shape.STREAK if spark % 3 else Shape.STAR, rng.randf_range(0.16, 0.28), 0.29, 2.8)
+	_lightning_mesh(starts, points, color, 0.18, 0.26)
+
 func thunderstorm(points: Array[Vector3], color: Color) -> void:
 	var starts: Array[Vector3] = []
 	for point in points:
@@ -205,45 +222,59 @@ func thunderstorm(points: Array[Vector3], color: Color) -> void:
 			_emit(point, _random_direction() * rng.randf_range(3.0, 12.0), color, Shape.STREAK, 0.28, 0.30, 3.0)
 
 func _lightning_mesh(starts: Array[Vector3], ends: Array[Vector3], color: Color, width: float, duration: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	var view_axis := camera.global_basis.z if camera != null else Vector3.UP
 	var mesh := ImmediateMesh.new()
 	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	for index in ends.size():
 		var start := starts[index]
 		var end := ends[index]
 		var amplitude := clampf(start.distance_to(end) * 0.15, 0.25, 1.5)
-		var previous := start
-		for step in range(1, 8):
+		var path: Array[Vector3] = [start]
+		for step in range(1, 7):
 			var progress := step / 7.0
-			var next := start.lerp(end, progress) + _random_direction() * amplitude * sin(progress * PI)
-			_bolt_strip(mesh, previous, next, width)
-			if step == 5:
-				_bolt_strip(mesh, next, next.lerp(end, 0.72) + _random_direction() * amplitude, width * 0.42)
-			previous = next
+			path.append(start.lerp(end, progress) + _random_direction() * amplitude * sin(progress * PI))
+		path.append(end)
+		var fork := path[5]
+		_bolt_ribbon(mesh, path, width, view_axis)
+		_bolt_ribbon(mesh, [fork, fork.lerp(end, 0.72) + _random_direction() * amplitude], width * 0.48, view_axis)
 	mesh.surface_end()
-	var paint := Art.material(color.lightened(0.48), true).duplicate() as StandardMaterial3D
-	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var paint := Visual.paint(LightningShader)
+	paint.set_shader_parameter("tint", color)
 	var bolt := Visual.place(self, mesh, paint)
 	# The endpoints are already in world coordinates.
 	bolt.global_position = Vector3.ZERO
 	var tween := bolt.create_tween()
-	tween.tween_property(paint, "albedo_color:a", 0.0, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_method(func(strength: float) -> void:
+		paint.set_shader_parameter("strength", strength)
+	, 1.0, 0.0, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tween.tween_callback(bolt.queue_free)
 
-func _bolt_strip(mesh: ImmediateMesh, start: Vector3, end: Vector3, width: float) -> void:
-	var along := (end - start).normalized()
-	var across := along.cross(Vector3.FORWARD if absf(along.y) > 0.9 else Vector3.UP).normalized()
-	for axis in [across, along.cross(across)]:
-		var offset: Vector3 = axis * width * 0.5
-		for point in [start - offset, end - offset, end + offset, start - offset, end + offset, start + offset]:
-			mesh.surface_add_vertex(point)
+func _bolt_ribbon(mesh: ImmediateMesh, path: Array[Vector3], width: float, view_axis: Vector3) -> void:
+	var previous_offset := Vector3.ZERO
+	for index in path.size():
+		var point := path[index]
+		var incoming := (point - path[maxi(index - 1, 0)]).normalized()
+		var outgoing := (path[mini(index + 1, path.size() - 1)] - point).normalized()
+		var across := (incoming + outgoing).cross(view_axis).normalized()
+		if across.is_zero_approx():
+			across = previous_offset.normalized() if index > 0 else Vector3.RIGHT
+		var offset := across * width * 1.35
+		if index > 0:
+			var last := path[index - 1]
+			var vertices := [last - previous_offset, point - offset, point + offset,
+				last - previous_offset, point + offset, last + previous_offset]
+			for corner in vertices.size():
+				mesh.surface_set_uv(Vector2(1.0 if corner in [2, 4, 5] else 0.0, 0.0))
+				mesh.surface_add_vertex(vertices[corner])
+		previous_offset = offset
 
 func _wave(at: Vector3, color: Color, radius: float, duration: float, style := 1, strength := 1.0) -> void:
 	var material := Visual.paint(Visual.SigilShader)
 	material.set_shader_parameter("style", style)
 	material.set_shader_parameter("tint", color)
 	material.set_shader_parameter("strength", strength)
-	var ring := Visual.place(self, Visual.quad, material)
+	var ring := Visual.place(self, Visual.wave_ring() if style == 1 else Visual.quad, material)
 	ring.global_position = at
 	ring.rotation.x = -PI * 0.5
 	var tween := ring.create_tween()
@@ -300,7 +331,7 @@ func _process(delta: float) -> void:
 	if energy.is_empty() and mist.is_empty():
 		set_process(false)
 
-func _render_batch(batch: Array[Particle], buffer: MultiMesh, view: Basis, delta: float, is_mist: bool) -> void:
+func _render_batch(batch: Array[Particle], mesh: MultiMesh, view: Basis, delta: float, is_mist: bool) -> void:
 	var index := 0
 	var drag := exp(-delta * (1.6 if is_mist else 4.0))
 	while index < batch.size():
@@ -319,12 +350,12 @@ func _render_batch(batch: Array[Particle], buffer: MultiMesh, view: Basis, delta
 		var size := piece.size * (lerpf(0.55, 1.9, life) if is_mist else lerpf(1.0, 0.20, life))
 		var basis := view * Basis(Vector3.BACK, angle) * Basis.from_scale(Vector3(size * piece.stretch, size, 1.0))
 		var alpha := piece.color.a * (sin(PI * life) if is_mist else (1.0 - life) ** 1.28)
-		buffer.set_instance_transform(index, Transform3D(basis, piece.position))
-		buffer.set_instance_color(index, Color(piece.color, alpha))
+		mesh.set_instance_transform(index, Transform3D(basis, piece.position))
+		mesh.set_instance_color(index, Color(piece.color, alpha))
 		if not is_mist:
-			buffer.set_instance_custom_data(index, Color(float(piece.shape) / 8.0, 0.0, 0.0, 1.0))
+			mesh.set_instance_custom_data(index, Color(float(piece.shape) / 8.0, 0.0, 0.0, 1.0))
 		index += 1
-	buffer.visible_instance_count = batch.size()
+	mesh.visible_instance_count = index
 
 func _particle_batch(limit: int, material: Material) -> MultiMesh:
 	var buffer := MultiMesh.new()

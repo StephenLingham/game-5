@@ -34,8 +34,9 @@ void fragment() {
 	}
 	float ink = 1.0 - smoothstep(0.74, 0.99, edge);
 	float core = (1.0 - smoothstep(0.10, 0.58, edge)) * ink;
-	float glow = (1.0 - smoothstep(0.0, 1.0, length(p))) * 0.18;
+	float glow = 1.0 - smoothstep(0.10, 0.94, length(p));
 	vec3 color = mix(COLOR.rgb * 0.72, mix(COLOR.rgb, vec3(1.0), 0.65), core);
 	ALPHA = ink * COLOR.a;
-	ALBEDO = color * ALPHA + COLOR.rgb * glow * COLOR.a;
+	// The colored silhouette holds up on pale floors, with an additive halo around it.
+	ALBEDO = color * ALPHA + COLOR.rgb * (glow * 0.28 + core * 0.13) * COLOR.a;
 }

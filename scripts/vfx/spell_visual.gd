@@ -7,6 +7,7 @@ const WindShader = preload("res://scripts/vfx/spell_wind.gdshader")
 const OrbShader = preload("res://scripts/vfx/spell_orb_core.gdshader")
 
 static var quad := QuadMesh.new()
+static var annulus: ArrayMesh
 static var facets: ArrayMesh
 static var funnel: ArrayMesh
 static var sphere: SphereMesh
@@ -34,7 +35,7 @@ func build(kind: String, color: Color, radius: float) -> void:
 			wake.set_shader_parameter("style", 1)
 			wake.set_shader_parameter("tint", Color("4ab497"))
 			wake.set_shader_parameter("strength", 0.74)
-			var footprint := place(self, quad, wake)
+			var footprint := place(self, wave_ring(), wake)
 			footprint.position.y = -radius - 0.068
 			footprint.rotation.x = -PI * 0.5
 			footprint.scale = Vector3(1.96, 1.96, 1.0)
@@ -135,6 +136,24 @@ static func paint(shader: Shader) -> ShaderMaterial:
 	material.shader = shader
 	return material
 
+static func wave_ring() -> ArrayMesh:
+	if annulus != null:
+		return annulus
+	var mesh := SurfaceTool.new()
+	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for segment in 48:
+		var left := Vector2.RIGHT.rotated(TAU * segment / 48.0)
+		var right := Vector2.RIGHT.rotated(TAU * (segment + 1) / 48.0)
+		var inner_left := left * 0.38
+		var inner_right := right * 0.38
+		var outer_left := left * 0.5
+		var outer_right := right * 0.5
+		for point: Vector2 in [inner_left, outer_left, outer_right, inner_left, outer_right, inner_right]:
+			mesh.set_uv(Vector2(point.x + 0.5, 0.5 - point.y))
+			mesh.add_vertex(Vector3(point.x, point.y, 0.0))
+	annulus = mesh.commit()
+	return annulus
+
 static func place(parent: Node3D, mesh: Mesh, material: Material) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
 	instance.mesh = mesh
@@ -146,8 +165,8 @@ static func place(parent: Node3D, mesh: Mesh, material: Material) -> MeshInstanc
 static func _sphere() -> SphereMesh:
 	if sphere == null:
 		sphere = SphereMesh.new()
-		sphere.radial_segments = 20
-		sphere.rings = 10
+		sphere.radial_segments = 16
+		sphere.rings = 8
 	return sphere
 
 static func _ring_mesh(segments: int, radius: float, width: float) -> TorusMesh:
@@ -183,11 +202,11 @@ static func _wind_mesh() -> ArrayMesh:
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var corners := [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)]
-	for row in 8:
-		for column in 32:
+	for row in 6:
+		for column in 24:
 			for corner: Vector2 in corners:
-				var u := (column + corner.x) / 32.0
-				var height := (row + corner.y) / 8.0
+				var u := (column + corner.x) / 24.0
+				var height := (row + corner.y) / 6.0
 				var width := 0.28 + 1.05 * pow(height, 1.34)
 				var bend := sin(height * PI * 0.8) * 0.22
 				mesh.set_uv(Vector2(u, 1.0 - height))

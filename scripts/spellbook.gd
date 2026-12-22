@@ -232,12 +232,13 @@ func _cast_volley(spell: Dictionary, enemies: Array[Node], primary: Enemy = null
 			var at_edge := absf(index - (count - 1) * 0.5) >= base_count * 0.5
 			_spawn_shot(spell, aura_stats if at_edge else stats, origin, aim.rotated(Vector3.UP, angle), burst)
 	elif data.id == "lightning_bolt":
+		var strikes: Array[Vector3] = []
 		for index in targets.size():
 			var enemy := targets[index]
-			var point := Shot.aim_point(enemy)
-			vfx.lightning(point + Vector3(2.7, 11.5, -1.4), point, data.color)
+			strikes.append(Shot.aim_point(enemy))
 			Shot.cast_damage(enemy, stats if index < base_count else aura_stats, origin)
 			_chain_once(enemy, spell, burst)
+		vfx.lightning_volley(strikes, data.color)
 	else:
 		for index in targets.size():
 			var enemy := targets[index]
