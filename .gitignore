@@ -6,6 +6,7 @@ docs/*.import
 
 # Local test recordings and screenshots
 .testdata/
+/tests/weapon_vfx/
 
 # Godot-specific ignores
 .import/
