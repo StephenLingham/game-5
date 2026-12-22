@@ -4,6 +4,7 @@ const Rules = preload("res://scripts/consts.gd")
 const Art = preload("res://scripts/mage_art.gd")
 const Radial = preload("res://scripts/radial_layout.gd")
 const MageHall = preload("res://scripts/mage_hall.gd")
+const Cutaway = preload("res://scripts/camera_cutaway.gd")
 const GATE_HALF_WIDTH := 3.1
 const GATE_HEIGHT := 4.3
 const GATE_DIRECTIONS := [Vector3.FORWARD, Vector3.RIGHT, Vector3.BACK, Vector3.LEFT]
@@ -152,11 +153,11 @@ func _build_avenue() -> void:
 		_build_wall_section(divider, 0.0, 4.0, Color("f3dfb8"))
 
 func _avenue_planter(at: Vector3) -> void:
-	_box(Vector3(2.65, 0.56, 2.65), at + Vector3.UP * 0.28, Color("998288"), self, true)
-	_box(Vector3(2.32, 0.06, 2.32), at + Vector3.UP * 0.55, Color("6b594e"))
-	Art.column(self, at + Vector3.UP * 1.35, 0.23, 0.15, 1.80, Color("866555"), 8)
-	Art.ball(self, at + Vector3.UP * 2.25, Vector3(2.8, 2.35, 2.55), Color("608f73"))
-	Art.ball(self, at + Vector3(0.38, 3.10, -0.22), Vector3(1.68, 1.55, 1.57), Color("81ab72"))
+	Cutaway.apply(_box(Vector3(2.65, 0.56, 2.65), at + Vector3.UP * 0.28, Color("998288"), self, true))
+	Cutaway.apply(_box(Vector3(2.32, 0.06, 2.32), at + Vector3.UP * 0.55, Color("6b594e")))
+	Cutaway.apply(Art.column(self, at + Vector3.UP * 1.35, 0.23, 0.15, 1.80, Color("866555"), 8))
+	Cutaway.apply(Art.ball(self, at + Vector3.UP * 2.25, Vector3(2.8, 2.35, 2.55), Color("608f73")))
+	Cutaway.apply(Art.ball(self, at + Vector3(0.38, 3.10, -0.22), Vector3(1.68, 1.55, 1.57), Color("81ab72")))
 
 func _build_arena(index: int, locked: bool) -> void:
 	var stage: Dictionary = Rules.ARENAS[index]
@@ -192,12 +193,14 @@ func _tiled_floor(half: float, step: float, first: Color, second: Color, parent:
 			_box(Vector3(step - 0.08, 0.018, step - 0.08), at, first if (x + z) % 2 == 0 else second, parent)
 
 func _lantern(at: Vector3, stone: Color, glow: Color, height_scale := 1.0) -> void:
-	Art.column(self, at + Vector3.UP * 0.22, 0.86, 0.68, 0.44, stone.lightened(0.14), 8)
-	Art.column(self, at + Vector3.UP * (1.43 * height_scale), 0.51, 0.45, 2.75 * height_scale, stone, 8)
-	Art.column(self, at + Vector3.UP * (2.82 * height_scale), 0.55, 0.6, 0.20, Color("dbab71"), 8)
+	Cutaway.apply(Art.column(self, at + Vector3.UP * 0.22, 0.86, 0.68, 0.44, stone.lightened(0.14), 8))
+	Cutaway.apply(Art.column(self, at + Vector3.UP * (1.43 * height_scale), 0.51, 0.45, 2.75 * height_scale, stone, 8))
+	Cutaway.apply(Art.column(self, at + Vector3.UP * (2.82 * height_scale), 0.55, 0.6, 0.20, Color("dbab71"), 8))
 	var top := at + Vector3.UP * (2.82 * height_scale + 0.58)
-	Art.gem(self, top, Vector3(0.77, 1.00, 0.77), glow, true)
-	Art.ring(self, top, 0.58, 0.056, Color("fff2c2")).rotation.z = -0.24
+	Cutaway.apply(Art.gem(self, top, Vector3(0.77, 1.00, 0.77), glow, true))
+	var ring := Art.ring(self, top, 0.58, 0.056, Color("fff2c2"))
+	ring.rotation.z = -0.24
+	Cutaway.apply(ring)
 
 func _banner(at: Vector3, fabric: Color, edge: Color, angle: float) -> void:
 	var post := Node3D.new()
@@ -217,34 +220,37 @@ func _cloud(at: Vector3, width: float) -> void:
 		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _shelf(at: Vector3, side: int) -> void:
-	_box(Vector3(3.75, 2.85, 0.60), at + Vector3.UP * 1.45, Color("7d547f"))
+	Cutaway.apply(_box(Vector3(3.75, 2.85, 0.60), at + Vector3.UP * 1.45, Color("7d547f")))
 	for y in [0.42, 1.18, 1.94, 2.70]:
-		_box(Vector3(4.04, 0.12, 0.84), at + Vector3(0, y, 0.20), Color("b77e6d"))
+		Cutaway.apply(_box(Vector3(4.04, 0.12, 0.84), at + Vector3(0, y, 0.20), Color("b77e6d")))
 		for index in range(5):
 			var tint: Color = Rules.WEAPONS[(index + roundi(y * 5.0) * side + 20) % Rules.WEAPONS.size()].color
 			var height := 0.25 + float(index % 3) * 0.09
 			var book := _box(Vector3(0.23, height, 0.35), at + Vector3((index - 2) * 0.36, y + height * 0.5 + 0.07, 0.49), tint)
 			book.rotation.z = float(index % 3 - 1) * 0.14
+			Cutaway.apply(book)
 
 func _arena_landmark(index: int, at: Vector3, stage: Dictionary) -> void:
 	match index:
 		0:
-			Art.column(self, at + Vector3.UP * 2.45, 0.46, 0.25, 4.9, Color("a77362"), 8)
-			Art.ball(self, at + Vector3.UP * 5.0, Vector3(4.5, 4.8, 4.4), Color("89c665"))
-			Art.ball(self, at + Vector3(1.15, 5.3, 0.25), Vector3(2.9, 3.1, 3.0), Color("b3d97b"))
+			Cutaway.apply(Art.column(self, at + Vector3.UP * 2.45, 0.46, 0.25, 4.9, Color("a77362"), 8))
+			Cutaway.apply(Art.ball(self, at + Vector3.UP * 5.0, Vector3(4.5, 4.8, 4.4), Color("89c665")))
+			Cutaway.apply(Art.ball(self, at + Vector3(1.15, 5.3, 0.25), Vector3(2.9, 3.1, 3.0), Color("b3d97b")))
 		1:
-			Art.column(self, at + Vector3.UP * 2.2, 1.35, 0.85, 4.4, Color("b6d5e9"), 8)
-			Art.gem(self, at + Vector3.UP * 5.7, Vector3(2.90, 4.1, 2.90), stage.accent)
-			Art.gem(self, at + Vector3(1.35, 4.5, 0.4), Vector3(1.4, 2.3, 1.4), Color("d0f5ff"))
+			Cutaway.apply(Art.column(self, at + Vector3.UP * 2.2, 1.35, 0.85, 4.4, Color("b6d5e9"), 8))
+			Cutaway.apply(Art.gem(self, at + Vector3.UP * 5.7, Vector3(2.90, 4.1, 2.90), stage.accent))
+			Cutaway.apply(Art.gem(self, at + Vector3(1.35, 4.5, 0.4), Vector3(1.4, 2.3, 1.4), Color("d0f5ff")))
 		2:
-			Art.column(self, at + Vector3.UP * 2.6, 1.28, 1.10, 5.2, Color("aa90c9"), 8)
-			Art.column(self, at + Vector3.UP * 5.7, 1.55, 0.06, 2.5, Color("865ca9"), 8)
-			Art.ring(self, at + Vector3.UP * 7.10, 0.75, 0.13, Color("fff0bd")).rotation.x = PI * 0.5
+			Cutaway.apply(Art.column(self, at + Vector3.UP * 2.6, 1.28, 1.10, 5.2, Color("aa90c9"), 8))
+			Cutaway.apply(Art.column(self, at + Vector3.UP * 5.7, 1.55, 0.06, 2.5, Color("865ca9"), 8))
+			var ring := Art.ring(self, at + Vector3.UP * 7.10, 0.75, 0.13, Color("fff0bd"))
+			ring.rotation.x = PI * 0.5
+			Cutaway.apply(ring)
 		3:
-			Art.column(self, at + Vector3.UP * 2.25, 0.87, 1.38, 4.5, Color("d68a75"), 8)
-			Art.ball(self, at + Vector3.UP * 5.0, Vector3(3.6, 1.80, 3.6), Color("ed927a"))
+			Cutaway.apply(Art.column(self, at + Vector3.UP * 2.25, 0.87, 1.38, 4.5, Color("d68a75"), 8))
+			Cutaway.apply(Art.ball(self, at + Vector3.UP * 5.0, Vector3(3.6, 1.80, 3.6), Color("ed927a")))
 			for offset in [-1.0, 0.0, 1.0]:
-				Art.gem(self, at + Vector3(offset, 6.05, 0), Vector3(0.90, 2.6 - absf(offset) * 0.8, 0.9), stage.accent, true)
+				Cutaway.apply(Art.gem(self, at + Vector3(offset, 6.05, 0), Vector3(0.90, 2.6 - absf(offset) * 0.8, 0.9), stage.accent, true))
 
 func _light_scene(dark: Color, horizon: Color) -> void:
 	var world := WorldEnvironment.new()
@@ -291,10 +297,10 @@ func _build_room(parent: Node3D, half: float, ground: Color, stone: Color, openi
 			_build_wall_section(wall, 0.0, full + 0.9, stone)
 
 func _build_wall_section(wall: Node3D, center: float, width: float, stone: Color, offset := Vector3.ZERO) -> void:
-	_box(Vector3(width, 2.8, 0.7), offset + Vector3(center, 1.4, 0), stone, wall, true)
-	_box(Vector3(width, 0.20, 0.86), offset + Vector3(center, 2.75, 0), stone.lightened(0.24), wall)
-	_box(Vector3(width, 0.34, 0.80), offset + Vector3(center, 0.18, 0), stone.darkened(0.23), wall)
-	_box(Vector3(width, 0.045, 0.73), offset + Vector3(center, 0.94, 0), stone.lightened(0.16), wall)
+	Cutaway.apply(_box(Vector3(width, 2.8, 0.7), offset + Vector3(center, 1.4, 0), stone, wall, true), true)
+	Cutaway.apply(_box(Vector3(width, 0.20, 0.86), offset + Vector3(center, 2.75, 0), stone.lightened(0.24), wall), true)
+	Cutaway.apply(_box(Vector3(width, 0.34, 0.80), offset + Vector3(center, 0.18, 0), stone.darkened(0.23), wall), true)
+	Cutaway.apply(_box(Vector3(width, 0.045, 0.73), offset + Vector3(center, 0.94, 0), stone.lightened(0.16), wall), true)
 
 func _add_arch(at: Vector3, angle: float, title: String, reverse_title: String, accent: Color) -> Node3D:
 	var gate := Node3D.new()
@@ -305,14 +311,14 @@ func _add_arch(at: Vector3, angle: float, title: String, reverse_title: String, 
 	var width := GATE_HALF_WIDTH * 2.0
 	for side in [-1.0, 1.0]:
 		var x: float = side * GATE_HALF_WIDTH
-		_box(Vector3(0.58, GATE_HEIGHT, 1.0), Vector3(x, GATE_HEIGHT / 2, 0), frame, gate, true)
-		_live_box(Vector3(0.10, 3.42, 1.04), Vector3(x, 2.02, 0), accent, gate)
-		Art.column(gate, Vector3(x, 0.37, 0), 0.56, 0.47, 0.74, Color("d7a679"), 8)
-		Art.gem(gate, Vector3(x, 4.62, 0), Vector3(0.65, 0.76, 0.50), accent, true)
-	_box(Vector3(width + 0.58, 0.84, 1.0), Vector3(0, 4.02, 0), frame, gate, true)
+		Cutaway.apply(_box(Vector3(0.58, GATE_HEIGHT, 1.0), Vector3(x, GATE_HEIGHT / 2, 0), frame, gate, true))
+		Cutaway.apply(_live_box(Vector3(0.10, 3.42, 1.04), Vector3(x, 2.02, 0), accent, gate))
+		Cutaway.apply(Art.column(gate, Vector3(x, 0.37, 0), 0.56, 0.47, 0.74, Color("d7a679"), 8))
+		Cutaway.apply(Art.gem(gate, Vector3(x, 4.62, 0), Vector3(0.65, 0.76, 0.50), accent, true))
+	Cutaway.apply(_box(Vector3(width + 0.58, 0.84, 1.0), Vector3(0, 4.02, 0), frame, gate, true))
 	_box(Vector3(width - 0.62, 0.04, 0.94), Vector3(0, 0.026, 0), frame, gate)
 	_live_box(Vector3(width - 0.84, 0.018, 0.12), Vector3(0, 0.052, 0), accent, gate)
-	Art.gem(gate, Vector3(0, 4.62, 0), Vector3(0.76, 0.83, 0.61), accent, true)
+	Cutaway.apply(Art.gem(gate, Vector3(0, 4.62, 0), Vector3(0.76, 0.83, 0.61), accent, true))
 	if not title.is_empty():
 		_word(gate, title, Vector3(0, 4.04, 0.53), Color("fff0df"), 0.0094)
 	if not reverse_title.is_empty():
@@ -324,9 +330,9 @@ func _lock_gate(index: int, gate: Node3D) -> void:
 	gate.add_child(grate)
 	locked_gates[index] = grate
 	var width := GATE_HALF_WIDTH * 2.0
-	_box(Vector3(width, 3.62, 0.28), Vector3(0, 1.81, 0), Color("383348"), grate, true)
+	Cutaway.apply(_box(Vector3(width, 3.62, 0.28), Vector3(0, 1.81, 0), Color("383348"), grate, true))
 	for x in range(-4, 5):
-		_box(Vector3(0.075, 3.28, 0.055), Vector3(x * 0.61, 1.78, 0.16), Color("715c80"), grate)
+		Cutaway.apply(_box(Vector3(0.075, 3.28, 0.055), Vector3(x * 0.61, 1.78, 0.16), Color("715c80"), grate))
 	_word(grate, "LOCKED", Vector3(0, 2.19, 0.23), Color("e7cfee"), 0.011)
 
 func unlock_arena(index: int) -> void:

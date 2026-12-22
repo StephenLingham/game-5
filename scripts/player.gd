@@ -22,10 +22,13 @@ const GROUND_FRICTION := 48.0
 const COYOTE_TIME := 0.16
 const JUMP_BUFFER_TIME := 0.16
 const CHAIN_GRACE := 0.38
-const MIN_ORBIT_DISTANCE := 6.0
+const ORBIT_DISTANCE := 16.0
+const ORBIT_PITCH_DEFAULT := -PI / 4.0
+const ORBIT_PITCH_MIN := -70.0 * PI / 180.0
+const ORBIT_PITCH_MAX := -30.0 * PI / 180.0
 
 var camera: Camera3D
-var camera_arm: SpringArm3D
+var camera_pitch: Node3D
 var head: Node3D
 var muzzle: Marker3D
 var hop_chain := 0
@@ -102,22 +105,16 @@ func _build_body() -> void:
 	camera.add_child(muzzle)
 
 func _build_third_person_rig() -> void:
-	camera_arm = SpringArm3D.new()
-	camera_arm.rotation_degrees.x = -45.0
-	camera_arm.spring_length = 16.0
-	camera_arm.collision_mask = 1
-	camera_arm.margin = 0.12
-	var probe := SphereShape3D.new()
-	probe.radius = 0.30
-	camera_arm.shape = probe
-	head.add_child(camera_arm)
-	var mount := Node3D.new()
-	mount.position.z = camera_arm.spring_length
-	camera_arm.add_child(mount)
+	camera_pitch = Node3D.new()
+	camera_pitch.name = "OrbitPitch"
+	camera_pitch.rotation.x = ORBIT_PITCH_DEFAULT
+	head.add_child(camera_pitch)
 	camera = Camera3D.new()
 	camera.current = true
 	camera.fov = 55.0
-	mount.add_child(camera)
+	camera.near = 0.45
+	camera.position.z = ORBIT_DISTANCE
+	camera_pitch.add_child(camera)
 
 	avatar = MageAvatar.new()
 	avatar.mage_color = GameConsts.MAGES[0].color
@@ -125,12 +122,11 @@ func _build_third_person_rig() -> void:
 	muzzle = avatar.muzzle
 
 func _process(_delta: float) -> void:
-	if camera_arm == null:
+	if not third_person:
 		return
-	# Clip past close walls before they can push the camera into the mage's hat.
-	var backoff := maxf(0.0, MIN_ORBIT_DISTANCE - camera.get_parent_node_3d().position.z)
-	camera.position.z = backoff
-	camera.near = backoff + 0.45
+	var eye := camera.global_position
+	RenderingServer.global_shader_parameter_set("campaign_camera_eye", Vector4(eye.x, eye.y, eye.z, float(camera.current)))
+	RenderingServer.global_shader_parameter_set("campaign_camera_subject", global_position + Vector3.UP * 1.02)
 
 func set_weapon_color(color: Color) -> void:
 	avatar.set_focus_color(color)
@@ -160,6 +156,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _apply_mouse_look(relative_motion: Vector2) -> void:
 	if third_person:
 		head.rotation.y = wrapf(head.rotation.y - relative_motion.x * mouse_sensitivity, -PI, PI)
+		camera_pitch.rotation.x = clampf(camera_pitch.rotation.x - relative_motion.y * mouse_sensitivity,
+			ORBIT_PITCH_MIN, ORBIT_PITCH_MAX)
 		return
 	rotate_y(-relative_motion.x * mouse_sensitivity)
 	head.rotate_x(-relative_motion.y * mouse_sensitivity)

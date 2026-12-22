@@ -2,6 +2,7 @@ extends Node3D
 
 const Rules = preload("res://scripts/consts.gd")
 const Art = preload("res://scripts/mage_art.gd")
+const Cutaway = preload("res://scripts/camera_cutaway.gd")
 
 const CENTER := Vector3(0.0, 0.0, 132.0)
 const INNER_RADIUS := 22.0
@@ -116,7 +117,7 @@ func _wall(from: Vector3, to: Vector3, color: Color) -> void:
 	shape.size = Vector3(length, WALL_HEIGHT, 0.66)
 	collider.shape = shape
 	wall.add_child(collider)
-	Art.place(wall, wall_meshes[key], Vector3.ZERO, color)
+	Cutaway.apply(Art.place(wall, wall_meshes[key], Vector3.ZERO, color), true)
 	var trim := BoxMesh.new()
 	trim.size = Vector3(length, 0.15, 0.79)
-	Art.place(wall, trim, Vector3.UP * WALL_HEIGHT * 0.5, color.lightened(0.28))
+	Cutaway.apply(Art.place(wall, trim, Vector3.UP * WALL_HEIGHT * 0.5, color.lightened(0.28)), true)

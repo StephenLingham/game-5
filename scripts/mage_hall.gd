@@ -3,6 +3,7 @@ extends Node3D
 const Rules = preload("res://scripts/consts.gd")
 const Art = preload("res://scripts/mage_art.gd")
 const MageAvatar = preload("res://scripts/mage_avatar.gd")
+const Cutaway = preload("res://scripts/camera_cutaway.gd")
 const CENTER := Vector3(-146.0, 0.0, -146.0)
 const RADIUS := 11.8
 const STATION_RADIUS := 8.9
@@ -46,9 +47,9 @@ func _ready() -> void:
 		wall.rotation.y = angle
 		add_child(wall)
 		var shade := STONE if segment % 2 == 0 else Color("564771")
-		_block(wall, Vector3.UP * 1.7, Vector3(2.38, 3.4, 0.64), shade, true)
-		_block(wall, Vector3.UP * 3.36, Vector3(2.41, 0.17, 0.80), BRASS.darkened(0.23))
-		_block(wall, Vector3.UP * 0.13, Vector3(2.42, 0.26, 0.78), STONE.darkened(0.25))
+		Cutaway.apply(_block(wall, Vector3.UP * 1.7, Vector3(2.38, 3.4, 0.64), shade, true), true)
+		Cutaway.apply(_block(wall, Vector3.UP * 3.36, Vector3(2.41, 0.17, 0.80), BRASS.darkened(0.23)), true)
+		Cutaway.apply(_block(wall, Vector3.UP * 0.13, Vector3(2.42, 0.26, 0.78), STONE.darkened(0.25)), true)
 	for index in Rules.MAGES.size():
 		_build_station(index)
 
@@ -63,12 +64,12 @@ func _build_station(index: int) -> void:
 	frame.position = display.position + backdrop
 	frame.rotation.y = display.rotation.y
 	add_child(frame)
-	_block(frame, Vector3(0, 1.65, 0), Vector3(2.75, 2.95, 0.27), STONE.darkened(0.23))
+	Cutaway.apply(_block(frame, Vector3(0, 1.65, 0), Vector3(2.75, 2.95, 0.27), STONE.darkened(0.23)))
 	for side in [-1, 1]:
-		Art.column(frame, Vector3(1.38 * side, 1.46, -0.03), 0.15, 0.12, 2.92, BRASS.darkened(0.31), 8)
+		Cutaway.apply(Art.column(frame, Vector3(1.38 * side, 1.46, -0.03), 0.15, 0.12, 2.92, BRASS.darkened(0.31), 8))
 		var lamp := Art.gem(frame, Vector3(1.39 * side, 3.04, -0.09), Vector3(0.37, 0.68, 0.37), mage.color, true)
 		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_block(frame, Vector3(0, 2.87, 0), Vector3(2.70, 0.14, 0.39), mage.color.darkened(0.24))
+	Cutaway.apply(_block(frame, Vector3(0, 2.87, 0), Vector3(2.70, 0.14, 0.39), mage.color.darkened(0.24)))
 	var title := _label(display, mage.name, Vector3(0, 2.86, 0), mage.color, 0.0105)
 	title.font_size = 55
 	var label := _label(display, "", title.position, Color("fff6df"), 0.0095)
@@ -120,14 +121,15 @@ func _disk(parent: Node3D, at: Vector3, radius: float, height: float, color: Col
 		shape.height = height
 		_solid(parent, at, shape)
 
-func _block(parent: Node3D, at: Vector3, size: Vector3, color: Color, solid := false) -> void:
+func _block(parent: Node3D, at: Vector3, size: Vector3, color: Color, solid := false) -> MeshInstance3D:
 	var mesh := BoxMesh.new()
 	mesh.size = size
-	Art.place(parent, mesh, at, color)
+	var detail := Art.place(parent, mesh, at, color)
 	if solid:
 		var shape := BoxShape3D.new()
 		shape.size = size
 		_solid(parent, at, shape)
+	return detail
 
 func _solid(parent: Node3D, at: Vector3, shape: Shape3D) -> void:
 	var body := StaticBody3D.new()
