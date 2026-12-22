@@ -71,7 +71,8 @@ func _build_station(index: int) -> void:
 	_block(frame, Vector3(0, 2.87, 0), Vector3(2.70, 0.14, 0.39), mage.color.darkened(0.24))
 	var title := _label(display, mage.name, Vector3(0, 2.86, 0), mage.color, 0.0105)
 	title.font_size = 55
-	var label := _label(display, "", Vector3(0, 2.36, 0), Color("fff6df"), 0.0095)
+	var label := _label(display, "", title.position, Color("fff6df"), 0.0095)
+	label.offset.y = -55.0
 	labels.append(label)
 	var lock_pad := Node3D.new()
 	display.add_child(lock_pad)

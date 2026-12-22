@@ -2,7 +2,7 @@
 
 Spellgarden is a third-person arena game where a team of mages casts automatically while you move, dodge, and collect crystals.
 
-Use **WASD** or the **arrow keys** to move. Click to look around with the mouse. **Space** jumps, **E** dashes, and **P** pauses. Choose **Exit Game** from the pause menu to end the session.
+Use **WASD** or the **arrow keys** to move. The camera follows from a fixed overhead angle, and your mages aim and cast automatically. **Space** jumps, **E** dashes in your last movement direction, and **P** pauses. Use the arrow keys and **Enter** to choose menu options.
 
 Start in the circular **Mage Hall**. Walk up to an unlocked mage and press **F** to select your starter. Stand on a locked mage's floor pad to pay their price in crystals. The portal leads to the **Crossroads** and **Arena Grounds**. Your unlocked roster, partial payments, and starter choice save between visits.
 

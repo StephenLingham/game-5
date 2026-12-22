@@ -37,7 +37,6 @@ var requested_ultimates: Array[int] = []
 var arena := MAGE_HALL
 var arena_room := -1
 var menu := Menu.CLOSED
-var restore_look := false
 
 var level := 1
 var xp := 0
@@ -620,7 +619,6 @@ func _finish_run(survived: bool) -> void:
 
 func _sweep_crystals() -> bool:
 	menu = Menu.CLEARING
-	restore_look = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	get_tree().paused = true
 	_drop_crystals(crystal_budget - crystals_dropped, world.room_center(arena_room))
 	var swept := false
@@ -830,13 +828,10 @@ func _reset_progress() -> void:
 	remove_child(world)
 	world.queue_free()
 	_build_world()
-	restore_look = false
 	_close_menu()
 	hud.flash("Progress reset")
 
 func _open_menu(which: Menu, title: String, description: String) -> void:
-	if menu == Menu.CLOSED:
-		restore_look = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	menu = which
 	get_tree().paused = true
 	hud.open_menu(title, description, which == Menu.EXITED, which == Menu.LEVEL_UP)
@@ -845,8 +840,6 @@ func _close_menu() -> void:
 	menu = Menu.CLOSED
 	get_tree().paused = false
 	hud.close_menu()
-	if restore_look:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _load_progress() -> void:
 	var data := ConfigFile.new()

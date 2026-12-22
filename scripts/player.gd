@@ -40,6 +40,7 @@ var mega_air_jumps_remaining := 0
 var dash_timer := 0.0
 var dash_cooldown := 0.0
 var dash_direction := Vector3.ZERO
+var last_move_direction := Vector3.FORWARD
 var dash_hit_enemies := {}
 var burst_speed_timer := 0.0
 var star_power_timer := 0.0
@@ -99,21 +100,12 @@ func _build_body() -> void:
 	camera.add_child(muzzle)
 
 func _build_third_person_rig() -> void:
-	head.rotation.x = -0.48
-	var arm := SpringArm3D.new()
-	arm.spring_length = 7.2
-	arm.collision_mask = 1
-	# The probe stays broad enough to keep the near plane out of walls.
-	var probe := SphereShape3D.new()
-	probe.radius = 0.32
-	arm.shape = probe
-	head.add_child(arm)
+	head.rotation_degrees.x = -84.0
 	camera = Camera3D.new()
 	camera.current = true
-	camera.fov = 68.0
-	camera.near = 0.06
-	camera.position.z = arm.spring_length
-	arm.add_child(camera)
+	camera.fov = 55.0
+	camera.position.z = 16.0
+	head.add_child(camera)
 
 	avatar = MageAvatar.new()
 	avatar.mage_color = GameConsts.WEAPONS[0].color
@@ -138,17 +130,17 @@ func _material(color: Color, emission := 0.0) -> StandardMaterial3D:
 
 # Read look input before the full-screen HUD can consume mouse motion.
 func _input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and alive:
+	if not third_person and event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and alive:
 		_apply_mouse_look(event.relative)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not get_tree().paused and alive and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if not third_person and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not get_tree().paused and alive and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _apply_mouse_look(relative_motion: Vector2) -> void:
 	rotate_y(-relative_motion.x * mouse_sensitivity)
 	head.rotate_x(-relative_motion.y * mouse_sensitivity)
-	head.rotation.x = clampf(head.rotation.x, -1.12 if third_person else -1.45, -0.12 if third_person else 1.45)
+	head.rotation.x = clampf(head.rotation.x, -1.45, 1.45)
 
 func _physics_process(delta: float) -> void:
 	if not alive:
@@ -172,6 +164,10 @@ func _physics_process(delta: float) -> void:
 		grounded_timer = 0.0
 		velocity.y -= 22.0 * delta
 
+	var input_vec := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var wish_dir := (transform.basis * Vector3(input_vec.x, 0, input_vec.y)).normalized()
+	if third_person and wish_dir != Vector3.ZERO:
+		last_move_direction = wish_dir
 	if not in_armory and Input.is_action_just_pressed("dash") and dash_cooldown <= 0.0:
 		_start_dash()
 	if not in_armory and Input.is_action_just_pressed("jump"):
@@ -187,8 +183,6 @@ func _physics_process(delta: float) -> void:
 	if jump_buffer > 0.0 and coyote_timer > 0.0:
 		_perform_jump()
 
-	var input_vec := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	var wish_dir := (transform.basis * Vector3(input_vec.x, 0, input_vec.y)).normalized()
 	var speed_multiplier := 1.0 + float(hop_chain) / 4.0
 	var star_multiplier := GameConsts.STAR_SPEED_MULTIPLIER if is_star_powered() else 1.0
 	var target_speed := WALK_SPEED * speed_multiplier * star_multiplier
@@ -279,7 +273,7 @@ func _perform_long_jump() -> void:
 	coyote_timer = 0.0
 
 func _start_dash() -> void:
-	dash_direction = -global_transform.basis.z
+	dash_direction = last_move_direction if third_person else -global_transform.basis.z
 	dash_direction.y = 0.0
 	dash_direction = dash_direction.normalized()
 	dash_timer = DASH_DURATION
