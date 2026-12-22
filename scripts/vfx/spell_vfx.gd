@@ -7,7 +7,6 @@ const LightningShader = preload("res://scripts/vfx/spell_lightning.gdshader")
 enum Shape { DIAMOND, STAR, PETAL, SHARD, SNOW, STREAK, RUNE, LEAF }
 
 const PROFILES := {
-	"zap": [Color("ffc043"), [Shape.STREAK, Shape.STAR, Shape.DIAMOND]],
 	"lightning_bolt": [Color("ffe58b"), [Shape.STREAK, Shape.STAR, Shape.DIAMOND]],
 	"fireball": [Color("ff7422"), [Shape.PETAL, Shape.STREAK, Shape.STAR], Color("494052")],
 	"arcane_missile": [Color("f054c7"), [Shape.STAR, Shape.RUNE, Shape.DIAMOND]],
@@ -70,10 +69,6 @@ func trail(kind: String, at: Vector3, direction: Vector3, radius: float) -> void
 	if kind == "tornado":
 		center.y = at.y + rng.randf_range(-0.56, 1.24)
 		velocity = Vector3(-spread.z, 0.8, spread.x) * 2.8
-	if kind == "zap":
-		velocity = direction * 2.2
-		shape = Shape.STREAK
-		size *= 1.23
 	_emit(center, velocity, color, shape, size, 0.23, 2.6 if shape == Shape.STREAK else 1.45)
 	if profile.size() == 3 and rng.randf() < 0.32:
 		_emit_mist(at, -direction * 2.8 + Vector3.UP * 0.7, profile[2], width)
@@ -117,12 +112,11 @@ func charge(kind: String, focus: Node3D) -> void:
 
 func release(kind: String, at: Vector3, direction: Vector3) -> void:
 	var color: Color = PROFILES[kind][0]
-	var count := 7 if kind == "zap" else 10
-	for index in count:
+	for index in 10:
 		var spray := (direction * 1.2 + _random_direction() * 0.85).normalized()
 		_emit(at + spray * 0.17, spray * rng.randf_range(2.5, 5.4), color,
 			Shape.STAR if index % 3 == 0 else Shape.STREAK, rng.randf_range(0.12, 0.24), 0.20, 2.6)
-	_flash(at, color, 1.55 if kind == "zap" else 2.1, 0.14)
+	_flash(at, color, 2.1, 0.14)
 
 func impact(kind: String, at: Vector3, radius: float = 0.0, piercing := false) -> void:
 	var profile: Array = PROFILES[kind]
@@ -131,7 +125,7 @@ func impact(kind: String, at: Vector3, radius: float = 0.0, piercing := false) -
 	var duration := 0.40
 	var count := 16
 	match kind:
-		"zap", "spinning_orbs":
+		"spinning_orbs":
 			footprint = 1.05
 			duration = 0.24
 			count = 10

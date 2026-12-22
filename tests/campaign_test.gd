@@ -53,7 +53,7 @@ func _run() -> void:
 	_expect(game.arena == Campaign.GROUNDS and player.position.x < Region.AVENUE_HALF and player.position.x > 15.0, "the closed Azure gate blocks movement")
 	await _walk("move_left", 380, func() -> bool: return game.arena == 0)
 	_expect(game.arena == 0 and game.menu == Campaign.Menu.CLOSED and not paused, "walking through the open Verdant arch starts combat immediately")
-	_expect(game.team == [0] and game.spellbook.spells.size() == 1 and game.spellbook.has_spell(1), "Fire Mage brings Fireball on a fresh save")
+	_expect(game.team == [0] and game.spellbook.spells.size() == 1 and game.spellbook.has_spell(Rules.Weapon.FIREBALL), "Fire Mage brings Fireball on a fresh save")
 	_expect(game.player == player and player.camera == camera and game.world == world and absf(player.position.x + Region.AVENUE_HALF) < 0.4, "entering the arena keeps the player, camera, and world at the doorway")
 	await _frames(195)
 	_expect(game.elapsed > 3.0 and game.kills > 0, "Fireball fires automatically in the first arena")
@@ -196,10 +196,10 @@ func _test_rarity_rules() -> void:
 	var legendary := Rules.upgrade_rarity(99)
 	var fireball: Dictionary = game.spellbook.spells[0]
 	_expect(game.spellbook.next_stat(fireball, "damage", common) == 52.0, "Common preserves the original Fireball damage upgrade")
-	var bolt := {"stats": {"bounces": 2.0, "crit": 0.74}, "data": Rules.WEAPONS[5]}
+	var bolt := {"stats": {"bounces": 2.0, "crit": 0.74}, "data": Rules.WEAPONS[Rules.Weapon.ARCANE_BOLT]}
 	_expect(game.spellbook.next_stat(bolt, "bounces", legendary) == 5.0, "Legendary bounce upgrades use whole units")
 	_expect(game.spellbook.next_stat(bolt, "crit", legendary) == Rules.CRIT_CHANCE_CAP, "Legendary upgrades respect the crit cap")
-	var frost := {"stats": {"slow": 0.64}, "data": Rules.WEAPONS[3]}
+	var frost := {"stats": {"slow": 0.64}, "data": Rules.WEAPONS[Rules.Weapon.FROST_BOLT]}
 	_expect(game.spellbook.next_stat(frost, "slow", legendary) == 0.65, "Legendary upgrades respect the slow cap")
 
 func _test_team_shop() -> void:
@@ -276,7 +276,7 @@ func _test_team_shop() -> void:
 	game.mage_costs = original_prices
 
 func _test_damage_numbers() -> void:
-	await _encounter(0)
+	await _encounter(Rules.Weapon.FIREBALL)
 	var normal := _enemy(Vector3(-1.8, 0, -5.0))
 	var critical := _enemy(Vector3(2.0, 0, -6.5))
 	for _hit in 2:
@@ -295,14 +295,14 @@ func _test_damage_numbers() -> void:
 	_expect(not is_instance_valid(lethal), "damage numbers clean themselves up after rising and fading")
 
 func _test_spells() -> void:
-	await _encounter(1)
+	await _encounter(Rules.Weapon.FIREBALL)
 	var near := _enemy(Vector3(0, 0, -7))
 	var blast := _enemy(Vector3(1.8, 0, -7))
 	var safe := _enemy(Vector3(5, 0, -7))
 	await _volley(45)
 	_expect(near.health < 500 and blast.health < 500 and safe.health == 500, "Fireball hits enemies inside its blast radius")
 
-	await _encounter(2)
+	await _encounter(Rules.Weapon.ARCANE_MISSILE)
 	var left := _enemy(Vector3(-3, 0, -7))
 	var right := _enemy(Vector3(3, 0, -7))
 	await _fire_volley()
@@ -311,7 +311,7 @@ func _test_spells() -> void:
 	await _frames(24)
 	_expect(left.health < 500 and right.health < 500, "both Arcane Missile targets are hit")
 
-	await _encounter(3)
+	await _encounter(Rules.Weapon.FROST_BOLT)
 	left = _enemy(Vector3(-3, 0, -7))
 	right = _enemy(Vector3(3, 0, -7))
 	var original_color := left.body_material.albedo_color
@@ -327,9 +327,9 @@ func _test_spells() -> void:
 	_expect(left.slow_timer == 0.0, "Frost Bolt slow expires")
 	_expect(left.body_material.albedo_color == original_color and left.body_material.emission == original_color, "when the slow expires the enemy regains its original color")
 
-	await _encounter(4)
+	await _encounter(Rules.Weapon.SPINNING_ORBS)
 	game.spellbook.orbit_angle = 0.0
-	var orb_target := _enemy(Vector3(Rules.WEAPONS[4].range, 0, 0))
+	var orb_target := _enemy(Vector3(Rules.WEAPONS[Rules.Weapon.SPINNING_ORBS].range, 0, 0))
 	await _frames(10)
 	_expect(orb_target.health < 500 and orb_target.velocity.x > 0, "a Spinning Orb deals damage and knocks an enemy outward")
 	var old_spin: float = game.spellbook.spells[0].stats.spin
@@ -337,32 +337,32 @@ func _test_spells() -> void:
 	_upgrade_stat("spin")
 	_expect(game.spellbook.orbs.size() == 3 and game.spellbook.spells[0].stats.spin > old_spin, "orbit count and rotation speed are independent upgrades")
 
-	await _encounter(5)
+	await _encounter(Rules.Weapon.ARCANE_BOLT)
 	near = _enemy(Vector3(0, 0, -7))
 	var bounce := _enemy(Vector3(3.5, 0, -9))
 	var bounce_again := _enemy(Vector3(6, 0, -11))
 	await _volley(55)
 	_expect(near.health == 463 and bounce.health == 463 and bounce_again.health == 463, "Arcane Bolt bounces to two more enemies without hitting a target twice")
 
-	await _encounter(6)
+	await _encounter(Rules.Weapon.FIRE_BLAST)
 	near = _enemy(Vector3(0, 0, -6))
 	var behind := _enemy(Vector3(0, 0, -10))
 	await _volley(39)
 	_expect(near.health == 437 and behind.health == 437 and get_nodes_in_group("spell_shots").size() == 1, "Fire Blast passes through two enemies and continues travelling")
 
-	await _encounter(7)
+	await _encounter(Rules.Weapon.ICE_SHARD)
 	near = _enemy(Vector3(0, 0, -8))
 	await _fire_volley()
 	var shards := get_nodes_in_group("spell_shots")
 	_expect(shards.size() == 3 and shards[0].direction.x > 0.1 and absf(shards[1].direction.x) < 0.03 and shards[2].direction.x < -0.1, "Ice Shard fans around one target's direction")
 	await _frames(50)
 
-	await _encounter(8)
+	await _encounter(Rules.Weapon.TORNADO)
 	near = _enemy(Vector3(0, 0, -5))
 	await _volley(21)
 	_expect(near.health < 500 and near.position.z < game.player.position.z - 5.1, "Tornado pushes enemies as it travels through them")
 
-	await _encounter(9)
+	await _encounter(Rules.Weapon.ARCANE_FIELD)
 	near = _enemy(Vector3(3.0, 0, 0))
 	safe = _enemy(Vector3(-4.2, 0, 0))
 	game.spellbook.spells[0].clock = 0.0
@@ -417,7 +417,7 @@ func _upgrade_stat(stat: String) -> void:
 			return
 
 func _test_timing_and_crystals() -> void:
-	await _encounter(0)
+	await _encounter(Rules.Weapon.FIREBALL)
 	game.elapsed = Rules.CAMPAIGN_FINALE_TIME - 0.03
 	await _frames(5)
 	var runners := 0
@@ -481,7 +481,7 @@ func _test_timing_and_crystals() -> void:
 		await _enter_arena(stage)
 		if game.visit == null:
 			return
-		game.spellbook.loadout([0])
+		game.spellbook.loadout([Rules.Weapon.FIREBALL])
 		game.spellbook.spells[0].clock = 1000.0
 		game.wave_clock = 1000.0
 		game.xp_goal = 1000

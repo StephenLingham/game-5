@@ -47,8 +47,6 @@ func build(kind: String, color: Color, radius: float) -> void:
 			var field := place(self, quad, surface)
 			field.rotation.x = -PI * 0.5
 			field.scale = Vector3(radius * 2.02, radius * 2.02, 1.0)
-		"zap":
-			_zap()
 
 func _process(delta: float) -> void:
 	age += delta
@@ -105,18 +103,6 @@ func _orb() -> void:
 	place(spinner, orbit_ring, Art.material(Color("fff0a2"), true)).rotation.z = 0.52
 	place(spinner, orbit_ring, Art.material(Color("ffbf64"), true)).rotation.x = -0.79
 	glow(self, 1.95, Color("ffc34b"), 0.60)
-
-func _zap() -> void:
-	var points := [Vector3(0, 0, -0.56), Vector3(0.09, 0.03, -0.35), Vector3(-0.17, 0.08, -0.09),
-		Vector3(0.15, -0.06, 0.21), Vector3(-0.13, 0.09, 0.53), Vector3(-0.08, -0.07, 0.83)]
-	for index in points.size() - 1:
-		_lightning_segment(points[index], points[index + 1], 0.14 if index < 3 else 0.083)
-	_lightning_segment(points[3], Vector3(0.32, -0.22, 0.69), 0.069)
-	glow(self, 1.8, Color("ffcb45"), 0.67)
-
-func _lightning_segment(start: Vector3, end: Vector3, width: float) -> void:
-	var bolt := Art.gem(self, (start + end) * 0.5, Vector3.ONE, Color("fff6a4"), true)
-	bolt.basis = Basis.looking_at((end - start).normalized()) * Basis.from_scale(Vector3(width, width, start.distance_to(end) * 1.46))
 
 func _pivot() -> Node3D:
 	var pivot := Node3D.new()

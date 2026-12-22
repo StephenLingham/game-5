@@ -8,16 +8,28 @@ const CRYSTAL_COLORS := [Color("a7ef64"), Color("80e4ff"), Color("e1afff"), Colo
 const MAX_WEAPON_LEVEL := 10
 const MAX_TEAM_SIZE := 4
 const MAGE_ULTIMATE_COOLDOWN := 30.0
+enum Weapon {
+	FIREBALL,
+	ARCANE_MISSILE,
+	FROST_BOLT,
+	SPINNING_ORBS,
+	ARCANE_BOLT,
+	FIRE_BLAST,
+	ICE_SHARD,
+	TORNADO,
+	ARCANE_FIELD,
+	LIGHTNING_BOLT,
+}
 const MAGES := [
-	{"id": "fire", "name": "Fire Mage", "weapon": 1, "color": Color("ffa276"), "currency": 0, "cost": 0,
+	{"id": "fire", "name": "Fire Mage", "weapon": Weapon.FIREBALL, "color": Color("ffa276"), "currency": 0, "cost": 0,
 		"passive": "+1% team spell damage per level", "ultimate": "Meteor Shower", "effect": "Five meteors deal heavy area damage", "cooldown": MAGE_ULTIMATE_COOLDOWN},
-	{"id": "frost", "name": "Frost Mage", "weapon": 3, "color": Color("9aeaff"), "currency": 0, "cost": 12,
+	{"id": "frost", "name": "Frost Mage", "weapon": Weapon.FROST_BOLT, "color": Color("9aeaff"), "currency": 0, "cost": 12,
 		"passive": "+1% team attack speed per level", "ultimate": "Frost Nova", "effect": "Damages and freezes every enemy for 3s", "cooldown": MAGE_ULTIMATE_COOLDOWN},
-	{"id": "arcane", "name": "Arcane Mage", "weapon": 9, "color": Color("eea8f9"), "currency": 1, "cost": 16,
+	{"id": "arcane", "name": "Arcane Mage", "weapon": Weapon.ARCANE_FIELD, "color": Color("eea8f9"), "currency": 1, "cost": 16,
 		"passive": "+1% team spell size per level", "ultimate": "Gravity Well", "effect": "Pulls nearby enemies into a vortex", "cooldown": MAGE_ULTIMATE_COOLDOWN},
-	{"id": "lightning", "name": "Lightning Mage", "weapon": 10, "color": Color("fbe188"), "currency": 2, "cost": 16,
+	{"id": "lightning", "name": "Lightning Mage", "weapon": Weapon.LIGHTNING_BOLT, "color": Color("fbe188"), "currency": 2, "cost": 16,
 		"passive": "+1 team projectile or orb every 3 levels", "ultimate": "Thunder Judgment", "effect": "Hits every enemy for 50% of max HP", "cooldown": MAGE_ULTIMATE_COOLDOWN},
-	{"id": "dark", "name": "Dark Mage", "weapon": 4, "color": Color("c0a0ff"), "currency": 3, "cost": 20,
+	{"id": "dark", "name": "Dark Mage", "weapon": Weapon.SPINNING_ORBS, "color": Color("c0a0ff"), "currency": 3, "cost": 20,
 		"passive": "+1 team bounce every 3 levels", "ultimate": "Soul Reap", "effect": "Marks and executes one random enemy", "cooldown": MAGE_ULTIMATE_COOLDOWN},
 ]
 const MAGE_ULTIMATE_WARMUP := 24.0
@@ -48,8 +60,6 @@ const SPELL_STAT_NAMES := {
 	"bounces": "Bounces", "size": "Size"
 }
 const WEAPONS := [
-	{"id": "zap", "name": "Zap", "color": Color("ffe295"), "range": 24.0, "speed": 66.0,
-		"stats": {"damage": [55.0, 23.0], "crit": [0.08, 0.13], "rate": [1.9, 0.50]}},
 	{"id": "fireball", "name": "Fireball", "color": Color("ffa276"), "range": 24.0, "speed": 40.0,
 		"stats": {"damage": [36.0, 16.0], "crit": [0.06, 0.11], "rate": [0.95, 0.25], "radius": [2.6, 0.62]}},
 	{"id": "arcane_missile", "name": "Arcane Missile", "color": Color("ffc0fa"), "range": 26.0, "speed": 36.0,

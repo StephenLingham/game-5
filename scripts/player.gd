@@ -108,7 +108,7 @@ func _build_third_person_rig() -> void:
 	head.add_child(camera)
 
 	avatar = MageAvatar.new()
-	avatar.mage_color = GameConsts.WEAPONS[0].color
+	avatar.mage_color = GameConsts.MAGES[0].color
 	add_child(avatar)
 	muzzle = avatar.muzzle
 
